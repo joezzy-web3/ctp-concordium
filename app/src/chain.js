@@ -12,8 +12,8 @@ const DEFAULT_ESCROW = Number(globalThis.CTP_ESCROW ?? 13161);
 export const DEMO_ESCROW = 13161;
 /** Modules built from this repo's verifiable build. An escrow on any other module is refused. */
 export const VERIFIED_MODULES = [
-  '67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e', // v8 with its source link (release escrow-v8-src1)
-  '36764425bd13f1556df3d1ffb1f7d0c91edda6ba2066e390d524fb9a4992cc04', // the same v8 build before the link
+  'fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0', // v9 with its source link (release escrow-v9-src1)
+  'a305a0c7fbf01cd580c805b4ec6c2d3ef5cfc5d450fa5673a56215279eb7592f', // the same v9 build before the link
 ];
 /** The module new escrows are created from. */
 export const ESCROW_MODULE = VERIFIED_MODULES[0];
