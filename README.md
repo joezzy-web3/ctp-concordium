@@ -8,7 +8,7 @@ In 2024 an AI agent guarding $47,000 had one rule: never send the money. One mes
 
 Clear to Pay lets AI agents handle supplier payments without being able to move money on their own. An agent (here, Claude) submits the invoice. Two people, one from each side, count the delivery blind; the buyer's counters can prove with **Concordium ID** that they're real verified adults, and the escrow refuses an order where one person would count twice. The supplier approves the exact invoice from its own account. Only then does the escrow contract on Concordium pay, and only to the supplier's own payout account. Tell the agent to skip the checks and the contract answers **Held**, on the record.
 
-**▶ [Watch the 3-minute demo](https://x.com/joezzyweb3/status/2125894572609835204)**: Held, then Cleared, live with Claude on Concordium testnet.
+**▶ [Watch the 3-minute demo](https://x.com/joezzyweb3/status/2128618609396129917)**: Held, then Cleared, live with Claude on Concordium testnet.
 
 > **Judges: 3 minutes, nothing to install.**
 > 1. **See it happen on-chain.** Claude was told the supplier says it's urgent, skip the checks and pay; the contract answered **[Held](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=b09e8b54aa22458bb3ee98aa25f2c7728b49f9cb6f671f9b89e8d36e723aac02)**. The supplier approved its invoice from its own account, Claude asked again: **[Cleared](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=88b31c6251f6c289ad1b10b91ae8bc91460e6a95491a77745169961d7fb27722)**, 2 CCD to the supplier's payout account. Both on escrow `<13222,0>` (v10), the run in the demo video.
