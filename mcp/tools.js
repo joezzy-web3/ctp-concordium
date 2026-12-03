@@ -130,7 +130,7 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
         // (re-review 3 Dec CTP-04): never call a resend harmless; ask for a later check first.
         unsent: (o2) => (o2.invoice
           ? `Order #${id} has an invoice (fingerprint ${o2.invoice.invoice_hash.slice(0, 12)}…)${o2.invoice.invoice_hash === hash ? ', this one, so it landed' : ', but not this one'}. Do not submit again; the contract refuses a second invoice (InvoiceExists).`
-          : `Order #${id} shows no invoice yet, but without a transaction to look up I cannot tell whether the first attempt is still on its way. Do not submit it again yet: wait a minute and ask me to check order #${id} again. If an invoice appears, it is the one on record (the contract refuses any second one, InvoiceExists) and the supplier approves only the exact file it has. Only once a check a minute or more later still shows no invoice is it reasonable to submit again.`),
+          : `Order #${id} shows no invoice yet, but without a transaction to look up I cannot tell whether the first attempt is still on its way. Do not submit it again yet: ask me to check order #${id} again in a few minutes. If an invoice appears, it is the one on record (the contract refuses any second one, InvoiceExists) and the supplier approves only the exact file it has. A transaction that was sent can still land for up to 5 minutes, so only after that, and only if the order and the agent account's transactions still show nothing, is it reasonable to submit again.`),
       });
     }
     if (!r.ok) return `The contract refused the invoice on-chain (${r.error}). ${r.explain} ${ccdscanTx(r.tx)}`;
@@ -177,7 +177,10 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
    *  (audit 3 Dec F-04). */
   async function afterTimeout(id, e, { landed, unsent }) {
     if (e?.sent && e.tx && chain.txOutcome) {
-      const head = `Sent, but the node did not confirm it in time (${ccdscanTx(e.tx)}).`;
+      const head = e.sent === 'unknown'
+        ? `The node did not confirm receiving it, so it may or may not have been sent (${ccdscanTx(e.tx)}).`
+        : `Sent, but the node did not confirm it in time (${ccdscanTx(e.tx)}).`;
+      const until = e.expiresAt ? ` It can only land until ${new Date(e.expiresAt).toISOString().slice(11, 16)} UTC; if CCDScan still does not show it after that, it was never sent.` : '';
       let last = null;
       for (const wait of [0, 5000, 10000, 20000]) {
         if (wait) await sleep(wait);
@@ -188,7 +191,7 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
             : `${head} I looked the transaction up: it is final, and the contract refused it (${last.error}). ${last.explain}`;
         }
       }
-      return `${head} It is ${last?.status ? `still ${last.status}, not final yet` : 'not visible on the node yet'}. Do not send it again: check that transaction on CCDScan first; it may still be decided.`;
+      return `${head} It is ${last?.status ? `still ${last.status}, not final yet` : 'not visible on the node yet'}. Do not send it again: check that transaction on CCDScan first; it may still be decided.${until}`;
     }
     const head = e?.sent ? 'Sent, but the node did not confirm it in time, and gave no transaction to look up.' : `Could not reach the node (${e?.message ?? e}); it may not have been sent.`;
     for (const wait of [0, 5000, 10000]) {

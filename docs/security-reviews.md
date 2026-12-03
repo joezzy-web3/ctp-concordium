@@ -24,14 +24,28 @@ Also in v9: a new order needs an agent that checks out in the registry that day,
 
 ## Re-review of v9 (3 Dec)
 
-A second, independent review of the v9 code (commit `a66052a`) confirmed F-01, F-03, F-05, F-06, F-08, F-09, F-10, E and the backstop as fixed, found no path for an outsider to redirect funds, skip the supplier's approval or pay twice, and raised five narrower points. All are handled; the contract on-chain is unchanged.
+A second, independent review of the v9 code (commit `a66052a`) confirmed F-01, F-03, F-05, F-06, F-08, F-09, F-10, E and the backstop as fixed, found no path for an outsider to redirect funds, skip the supplier's approval or pay twice, and raised five narrower points. All are handled; CTP-02 needed a contract change, made in v10.
 
 | Point | What it found | What we did | Tests |
 |---|---|---|---|
 | CTP-01 | An early Delivered ruling keeps a later agreed date, so "one week, no more" over-stated it | Design choice, now stated exactly: the later of the agreed date and one week after the ruling, never longer | `an_early_delivered_ruling_keeps_the_agreed_date_and_nothing_later` |
-| CTP-02 | The contract allows the same account as supplier and agent, so the agent could approve its own invoice if a buyer set it up that way | The app refuses that setup and the MCP agent refuses to invoice such an order; the mainnet build pins it in the contract. Payment still needs the buyer's own receiver to count, is fixed to the escrowed amount and goes only to the supplier's payout | `the agent will not invoice an order whose supplier is its own account (CTP-02)` |
+| CTP-02 | The contract allows the same account as supplier and agent, so the agent could approve its own invoice if a buyer set it up that way | Fixed in the contract in v10 (`AgentIsSupplier`); the app and the MCP agent refuse it too | `the_agent_and_the_supplier_are_never_one_account`, `the agent will not invoice an order whose supplier is its own account (CTP-02)` |
 | CTP-03 | The registry check (F-07) covered sends, not every read and dry run; the app's start page could set up an unverified escrow | Every MCP read and dry run is checked first; the start page offers setup only on a verified escrow | `reads and dry runs refuse a look-alike escrow too, not only sends (CTP-03)` |
 | CTP-04 | With no transaction to look up, a timed-out invoice was called harmless to resend | It now says the outcome is unknown, asks for a check a minute later, and never calls a resend harmless | `an invoice that timed out is looked up; with no transaction, a resend is never called harmless (CTP-04)` |
 | CTP-05 | Rate limits took the first `x-forwarded-for` value | They use the address Vercel sets (`x-real-ip`; Vercel overwrites forwarding headers), and the A2A limiter drops its oldest callers instead of forgetting everyone | `A2A over HTTP: the caller is who Vercel says…`, `A2A: the limiter drops the oldest callers…` |
 
 It also flagged wording: "two independent people" is now "two different accounts, one on each side" (ID checks prove the buyer's counters are different people), and "the supplier's own payout account" is now "the payout account the supplier set, after its hold".
+
+## Pre-deploy reviews of v10 (3 Dec)
+
+Before deploying v10, two more independent reviews read the code at `6b3c0ae`, contract first. Both found no way to pay the wrong party, pay twice, skip the supplier's approval or bypass the registry, and confirmed CTP-02 fixed in the contract. Everything they raised that needed a contract change went into v10 before it was deployed.
+
+| Point | What it found | What we did | Tests |
+|---|---|---|---|
+| V10-01 / CTP-06 | The contract let the buyer admin also be the supplier or one of its own counters (the app refused it, the contract did not) | Enforced in the contract: `BuyerIsSupplier`, and the admin is never the receiver or approver | `the_buyer_admin_is_never_the_supplier_or_one_of_its_own_counters` |
+| V10-02 | Withdrawing a pending referee proposal emitted no event | `RefereeProposalCleared` | `withdrawing_a_referee_proposal_is_on_the_record` |
+| Tests | No test forced a failed transfer, or checked a deadline to the millisecond | Added | `a_failed_payout_transfer_pays_nothing_and_changes_nothing`, `the_invoice_deadline_is_inclusive_to_the_millisecond` |
+| CTP-04 | The app showed the owner's proof as "a verified adult" from the file's shape, before checking it against the chain | The identity page checks the proof against the chain by itself and shows the claims as pending until it passes; other pages say "published a proof" until it has been checked | `app/src/agentid.js` |
+| CTP-03 | With no transaction hash, a resend could be suggested after a minute, while a sent transaction can land for 5 minutes | The MCP server now computes the transaction hash before sending, so a lost answer is always looked up by its hash, with the time after which it can no longer land | `a send whose answer is lost is looked up by its own hash, never called safe (pre-deploy CTP-03)` |
+| CTP-05 | Rate limits trust the hosting edge's caller address | Kept, and stated as a deployment requirement in the threat model | |
+| CTP-01 | The ruling deadline is the later of the agreed date and a week after the ruling | Confirmed as the intended policy and stated that way everywhere | `an_early_delivered_ruling_keeps_the_agreed_date_and_nothing_later` |

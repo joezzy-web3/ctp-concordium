@@ -6,13 +6,12 @@ Each step below extends that working system. None of them changes the core rule:
 
 ## 1. An independent audit, then mainnet
 
-**Today:** escrow v9 has been through six external AI reviews (19, 20, 21, 24 and 25 Nov, and a whole-repository review on 3 Dec). Every finding that can move or lock money is fixed and tested; the rest are design choices (`contract/DESIGN.md`) or listed below as before-mainnet work. 26 rule tests and 75 end-to-end tests run on the compiled contract in CI. Every deployed module is a verifiable build that anyone can rebuild and match on-chain.
+**Today:** escrow v9 has been through six external AI reviews (19, 20, 21, 24 and 25 Nov, and a whole-repository review on 3 Dec). Every finding that can move or lock money is fixed and tested; the rest are design choices (`contract/DESIGN.md`) or listed below as before-mainnet work. 26 rule tests and 80 end-to-end tests run on the compiled contract in CI. Every deployed module is a verifiable build that anyone can rebuild and match on-chain.
 
 **Next:**
 - A human security audit of the escrow contract, scoped to the payment rules and the registry check.
 - Deploy the same verifiable build to mainnet, with Agent #1287's mainnet counterpart registered in the Concordium agent registry. Only the init parameters change.
 - Build with the contract's `mainnet` feature, which already raises the minimum payout hold to 24 hours. On testnet the app defaults to 72 hours and offers 1 minute only as a labelled test setting; on mainnet no escrow can be created with a hold short enough to rush a new payout account.
-- Pin in the contract that an order's agent is never its supplier (today the app and the MCP agent refuse it).
 - Pin Concordium's mainnet Agent Registry address in the contract itself. On testnet the app and the MCP server refuse any escrow that asks a registry other than `<12802,0>`, so a copy of the verified code pointed at a fake registry is never opened or signed for.
 - Tie each paid pre-clear answer to its payment, so a caller who paid but lost the connection can fetch the same answer again without paying twice. Today the answer is worked out before the fee is taken, and nothing is charged if the contract cannot be asked.
 - Alert people, not just screens. A payout-account change is already flagged in the app and to the agent; production adds email or push alerts from an indexer, so the supplier and buyer hear about it within the hold.

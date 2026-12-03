@@ -1371,3 +1371,66 @@ fn the_agent_and_the_supplier_are_never_one_account() {
     t.call(ADMIN, "create_order", &CreateOrderParams { supplier: OTHER_AGENT, ..order_params(7) }, PRICE).expect("order 7");
     t.call(ADMIN, "create_order", &CreateOrderParams { agent: OTHER_AGENT, ..order_params(8) }, PRICE).expect("order 8");
 }
+
+#[test]
+fn the_buyer_admin_is_never_the_supplier_or_one_of_its_own_counters() {
+    // Pre-deploy review of v10 (V10-01 / CTP-06): the buyer pays, the supplier is paid and the
+    // counters count for themselves, so the buyer admin is none of them on an order.
+    let mut t = setup();
+    t.ok(ADMIN, "register_supplier", &SupplierParams { supplier: ADMIN, payout: ADMIN });
+    let to_self = CreateOrderParams { supplier: ADMIN, ..order_params(7) };
+    assert_eq!(t.call(ADMIN, "create_order", &to_self, PRICE).expect_err("admin as supplier").parse_return_value::<Error>().unwrap(), Error::BuyerIsSupplier);
+    t.ok(ADMIN, "add_signer", &SignerParams { account: ADMIN, role: Role::Receiver, person_tag: None, id_audit: None });
+    let admin_counts = CreateOrderParams { receiver: ADMIN, ..order_params(8) };
+    assert_eq!(t.call(ADMIN, "create_order", &admin_counts, PRICE).expect_err("admin as receiver").parse_return_value::<Error>().unwrap(), Error::BadOrderSigners);
+    t.ok(ADMIN, "add_signer", &SignerParams { account: ADMIN, role: Role::Approver, person_tag: None, id_audit: None });
+    let admin_approves = CreateOrderParams { approver: Some(ADMIN), ..order_params(9) };
+    assert_eq!(t.call(ADMIN, "create_order", &admin_approves, PRICE).expect_err("admin as approver").parse_return_value::<Error>().unwrap(), Error::BadOrderSigners);
+    // The normal cast still works.
+    t.call(ADMIN, "create_order", &order_params(10), PRICE).expect("order 10");
+}
+
+#[test]
+fn withdrawing_a_referee_proposal_is_on_the_record() {
+    // Pre-deploy review of v10 (V10-02): clearing a pending referee proposal emits an event.
+    let mut t = setup();
+    t.ok(SUPPLIER, "change_referee", &RefereeParams { order_id: ORDER, referee: OTHER_SIGNER });
+    assert!(t.order().referee_proposal.is_some());
+    let r = t.ok(SUPPLIER, "change_referee", &RefereeParams { order_id: ORDER, referee: REFEREE });
+    assert!(t.order().referee_proposal.is_none());
+    assert!(T::events(&r).contains(&Event::RefereeProposalCleared { order_id: ORDER }));
+    // With nothing pending, proposing the current referee changes and logs nothing.
+    let r = t.ok(SUPPLIER, "change_referee", &RefereeParams { order_id: ORDER, referee: REFEREE });
+    assert!(T::events(&r).is_empty());
+}
+
+#[test]
+fn a_failed_payout_transfer_pays_nothing_and_changes_nothing() {
+    // Pre-deploy review of v10: if the transfer to the payout account fails, the whole request
+    // fails: the order stays unpaid, no Decision is kept, and it can be paid once the payout works.
+    const NO_SUCH_ACCOUNT: AccountAddress = AccountAddress([99; 32]);
+    let mut t = setup();
+    t.ok(SUPPLIER, "set_payout", &NO_SUCH_ACCOUNT);
+    happy_path_until_execute(&mut t, QTY, QTY);
+    t.wait(HOLD_MS);
+    assert_eq!(t.err(AGENT, "execute_payment", &ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT }), Error::TransferFailed);
+    assert!(!t.order().paid);
+    t.ok(SUPPLIER, "set_payout", &PAYOUT);
+    t.wait(HOLD_MS);
+    let before = t.balance(PAYOUT);
+    assert_eq!(execute(&mut t), (Verdict::Cleared, vec![], Some(PAYOUT)));
+    assert_eq!(t.balance(PAYOUT), before + PRICE);
+}
+
+#[test]
+fn the_invoice_deadline_is_inclusive_to_the_millisecond() {
+    // Pre-deploy review of v10: invoicing is allowed at the agreed date itself, not one ms after.
+    let mut t = setup();
+    let now = t.chain.block_time().timestamp_millis();
+    t.wait(DUE_MS - now);
+    let inv = InvoiceParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE };
+    t.ok(AGENT, "submit_invoice", &inv);
+    t.ok(SUPPLIER, "reject_invoice", &ORDER);
+    t.wait(1);
+    assert_eq!(t.err(AGENT, "submit_invoice", &inv), Error::PastDeadline);
+}

@@ -332,3 +332,16 @@ test('the agent will not invoice an order whose supplier is its own account (CTP
   assert.match(out, /not be independent of the agent/);
   assert.equal(chain.sent.length, 0);
 });
+
+test('a send whose answer is lost is looked up by its own hash, never called safe (pre-deploy CTP-03)', async () => {
+  const chain = fakeChain({ orders: [{ ...order(), stage: 'x' }] });
+  chain.txOutcome = async () => ({ status: 'received' });
+  chain.send = async () => { const e = new Error('connection reset'); e.tx = 'cd'.repeat(32); e.sent = 'unknown'; e.expiresAt = Date.UTC(2026, 11, 3, 14, 5); throw e; };
+  const tools = makeTools(chain, { ...noWait });
+  const out = await tools.requestPayment({ order_id: 1 });
+  assert.match(out, /may or may not have been sent/);
+  assert.match(out, /cdcdcdcd/);
+  assert.match(out, /Do not send it again/);
+  assert.match(out, /can only land until 14:05 UTC/);
+  assert.doesNotMatch(out, /harmless|safe to (send|ask) again/i);
+});

@@ -260,6 +260,8 @@ pub enum Error {
     BackstopNotYet,
     /// The agent submits the invoice and the supplier approves it, so they are never one account.
     AgentIsSupplier,
+    /// The buyer admin pays and the supplier is paid, so they are never one account.
+    BuyerIsSupplier,
 }
 
 impl From<LogError> for Error {
@@ -322,6 +324,8 @@ pub enum Event {
     InvoiceTakenOver { order_id: OrderId, supplier: AccountAddress, agent: AccountAddress, agent_token_id: u64, invoice_hash: HashSha2256 },
     /// A disputed order the referee never ruled on, returned to its funder by the backstop.
     BackstopRefund { order_id: OrderId, by: AccountAddress },
+    /// A side withdrew its own pending referee proposal (by proposing the current referee).
+    RefereeProposalCleared { order_id: OrderId },
 }
 
 // ---------- parameters ----------
@@ -718,6 +722,11 @@ fn create_order(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, lo
     // The agent submits the invoice and the supplier approves it: never the same account, so the
     // supplier's approval is always independent of the agent (re-review 3 Dec CTP-02, escrow v10).
     ensure!(p.supplier != p.agent, Error::AgentIsSupplier);
+    // The buyer admin is never the supplier, nor one of its own counters: the buyer pays, the
+    // supplier approves, and the counters count for themselves (pre-deploy review v10, V10-01/CTP-06).
+    let admin = host.state().admin;
+    ensure!(p.supplier != admin, Error::BuyerIsSupplier);
+    ensure!(p.receiver != admin && p.approver != Some(admin), Error::BadOrderSigners);
     // The buyer's counters are neither the supplier nor the agent.
     ensure!(p.receiver != p.supplier && p.receiver != p.agent, Error::BadOrderSigners);
     if let Some(a) = p.approver {
@@ -732,7 +741,6 @@ fn create_order(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, lo
     let agent_token = host.state().agents.get(&p.agent).map(|t| *t).ok_or(Error::NotAgent)?;
     // The agent named on a new order must still check out in the registry today.
     verify_agent(host, agent_token, &p.agent)?;
-    let admin = host.state().admin;
     ensure!(![admin, p.supplier, p.receiver, p.agent].contains(&p.referee) && p.approver != Some(p.referee), Error::BadReferee);
     ensure!(p.invoice_by > ctx.metadata().slot_time(), Error::BadDate);
     let funder = sender_account(ctx).map_err(|_| Error::NotAdmin)?;
@@ -873,6 +881,7 @@ fn change_referee(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Log
             if let Some(mut o) = host.state_mut().orders.get_mut(&p.order_id) {
                 o.referee_proposal = None;
             }
+            logger.log(&Event::RefereeProposalCleared { order_id: p.order_id })?;
         }
         return Ok(());
     }

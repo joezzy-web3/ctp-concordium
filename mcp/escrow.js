@@ -6,7 +6,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import {
   AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, Energy, Parameter, ReceiveName,
-  TransactionExpiry, TransactionHash, buildAccountSigner, buildBasicAccountSigner, parseWallet, signTransaction,
+  TransactionExpiry, TransactionHash, buildAccountSigner, buildBasicAccountSigner, getAccountTransactionHash, parseWallet, signTransaction,
 } from '@concordium/web-sdk';
 import { ConcordiumGRPCNodeClient, credentials } from '@concordium/web-sdk/nodejs';
 import { decodeConfig, decodeOrder, decodeSupplier, decodeDecision } from '../app/src/codec.js';
@@ -148,8 +148,16 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules, 
       header: { sender, nonce, expiry: TransactionExpiry.futureMinutes(5) },
       payload: { amount: CcdAmount.zero(), address: contract, receiveName: method(m), message: Parameter.fromBuffer(bytes), maxContractExecutionEnergy: Energy.create(Math.max(5000, Math.ceil(energy * 1.5) + 1000)) },
     };
-    const hash = await node.sendAccountTransaction(tx, await signTransaction(tx, signer));
-    const tx64 = TransactionHash.toHexString(hash);
+    const signature = await signTransaction(tx, signer);
+    // The hash is fixed by the signed transaction itself, so it is known before sending: if the
+    // node's answer is lost, the transaction can still be looked up (pre-deploy review v10, CTP-03).
+    const tx64 = getAccountTransactionHash(tx, signature);
+    let hash;
+    try { hash = await node.sendAccountTransaction(tx, signature); } catch (e) {
+      const err = new Error(`The node did not confirm receiving the transaction (${e?.message ?? e}). It may still have been sent: it can land until ${new Date(Number(tx.header.expiry.expiryEpochSeconds) * 1000).toISOString()}.`);
+      err.tx = tx64; err.sent = 'unknown'; err.expiresAt = Number(tx.header.expiry.expiryEpochSeconds) * 1000;
+      throw err;
+    }
     let item;
     try { item = await node.waitForTransactionFinalization(hash, 120000); } catch (e) {
       // Sent, but no answer in time: say which transaction to look for, so nobody resends blind.

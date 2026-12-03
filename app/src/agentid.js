@@ -21,12 +21,24 @@ export async function publishedIdentity() {
   return published;
 }
 
-/** A short line for other pages (the supplier's invoice card): what the file claims, unchecked. */
+/** The result of checking the published proof against the chain in this visit, or null. A proof
+ *  is shown as verified only after this check passes (pre-deploy review v10, CTP-04). */
+let checked = null;
+async function checkAgainstChain(file) {
+  const c = await engine();
+  checked = await c.checkAgent(file, AGENT.id, AGENT.owner);
+  return checked;
+}
+
+/** A short line for other pages (the supplier's invoice card). "Verified" only once the proof
+ *  has been checked against the chain in this visit; before that it says what was published. */
 export async function agentBehindLine() {
   const f = await publishedIdentity();
   const s = f ? checkIdentityShape(f, { agentId: AGENT.id, owner: AGENT.owner }) : null;
   if (!s?.ok) return null;
-  return h('p.fine', icon('user', 14), ` Agent #${AGENT.id} acts for a verified adult${s.country ? ` in ${s.country}` : ''}. `, h('a.inline', { href: '#/agent/identity' }, 'Check it on-chain'));
+  const where = s.country ? ` in ${s.country}` : '';
+  if (checked?.ok) return h('p.fine', icon('user', 14), ` Agent #${AGENT.id} acts for a verified adult${where}, checked on-chain. `, h('a.inline', { href: '#/agent/identity' }, 'See the proof'));
+  return h('p.fine', icon('user', 14), ` Agent #${AGENT.id}'s owner has published a Concordium ID proof (an adult${where}). `, h('a.inline', { href: '#/agent/identity' }, 'Check it on-chain'));
 }
 
 function download(name, obj) {
@@ -43,28 +55,39 @@ function checkPanel(file) {
       h('p', `The owner of Agent #${AGENT.id} has not published an ID proof yet.`));
   }
   const shape = checkIdentityShape(file, { agentId: AGENT.id, owner: AGENT.owner });
-  const btn = h('button.btn.dark', { type: 'button', onclick: async (e) => {
-    e.currentTarget.disabled = true;
+  const claims = h('ul.ready-list.compact');
+  const state = h('p.fine');
+  const drawClaims = (tone) => {
+    const ico = (name) => h(`span.ready-ico.${tone}`, icon(tone === 'ok' ? name : tone === 'no' ? 'alert' : 'clock', 16));
+    fill(state, tone === 'ok' ? 'Checked against Concordium testnet just now.' : tone === 'no' ? 'The proof did not check out, so none of this is shown as verified.' : 'What the published proof claims. It is shown as verified only once it checks out against the chain.');
+    fill(claims,
+      h('li.ready', ico('user'), h('div', h('b', tone === 'ok' ? 'A verified adult' : 'An adult (claimed)'), h('span', `Proven with Concordium ID: over ${file.proves.minimumAge}, from an identity checked by a Concordium identity provider.`))),
+      shape.country ? h('li.ready', ico('check'), h('div', h('b', tone === 'ok' ? `Lives in ${shape.country}` : `Lives in ${shape.country} (claimed)`), h('span', 'Country of residence, so a supplier knows which jurisdiction stands behind the agent.'))) : null,
+      h('li.ready', ico('lock'), h('div', h('b', 'Nothing else revealed'), h('span', 'No name, no birthday, no document number. The proof is zero knowledge.'))));
+  };
+  const run = async (btnEl) => {
+    if (btnEl) btnEl.disabled = true;
     fill(out, h('p.fine', 'Checking the proof against Concordium testnet…'));
     try {
-      const c = await engine();
-      const r = await c.checkAgent(file, AGENT.id, AGENT.owner);
+      const r = await checkAgainstChain(file);
+      drawClaims(r.ok ? 'ok' : 'no');
       fill(out, h(`div.result.${r.ok ? 'ok' : 'no'}`, h('p', chip(r.ok ? 'ok' : 'no', r.ok ? 'Checks out' : 'Does not check out'), ' ', identityLine(r, AGENT.id)),
         r.ok ? h('ul.plain.fine',
           h('li', 'The proof is exactly the one anchored on-chain.'),
           h('li', 'It still verifies today, and the identity credential behind it is still active.'),
           h('li', `It is about the owner’s own account, ${short(AGENT.owner)}, which owns Agent #${AGENT.id} in the Concordium Agent Registry.`)) : null));
-    } catch (err) { fill(out, h('p.err', err.message ?? String(err))); }
-    e.currentTarget.disabled = false;
-  } }, icon('check', 18), 'Check it against the chain');
+    } catch (err) { drawClaims('hold'); fill(out, h('p.err', `Could not check it right now: ${err.message ?? String(err)}`)); }
+    if (btnEl) btnEl.disabled = false;
+  };
+  const btn = h('button.btn.dark', { type: 'button', onclick: (e) => run(e.currentTarget) }, icon('check', 18), 'Check it again');
+  if (shape.ok) {
+    drawClaims(checked ? (checked.ok ? 'ok' : 'no') : 'hold');
+    // The check needs no wallet, so it starts by itself; nothing is shown as verified before it passes.
+    setTimeout(() => run(btn), 0);
+  }
   return h('section.panel',
     h('h3', 'Who stands behind this agent'),
-    shape.ok
-      ? h('ul.ready-list.compact',
-        h('li.ready', h('span.ready-ico.ok', icon('user', 16)), h('div', h('b', 'A verified adult'), h('span', `Proven with Concordium ID: over ${file.proves.minimumAge}, from an identity checked by a Concordium identity provider.`))),
-        shape.country ? h('li.ready', h('span.ready-ico.ok', icon('check', 16)), h('div', h('b', `Lives in ${shape.country}`), h('span', 'Country of residence, so a supplier knows which jurisdiction stands behind the agent.'))) : null,
-        h('li.ready', h('span.ready-ico.ok', icon('lock', 16)), h('div', h('b', 'Nothing else revealed'), h('span', 'No name, no birthday, no document number. The proof is zero knowledge.'))))
-      : h('p.err', `The published file does not match this agent: ${shape.reasons.join('; ')}.`),
+    shape.ok ? h('div', state, claims) : h('p.err', `The published file does not match this agent: ${shape.reasons.join('; ')}.`),
     h('div.actions', btn, h('a.btn.line', { href: ccdscanTx(file.auditAnchorTx), target: '_blank', rel: 'noopener' }, 'Anchor on CCDScan', icon('external', 14)), h('a.btn.text', { href: `./${AGENT_ID_FILE}`, target: '_blank', rel: 'noopener' }, 'The proof file')),
     out);
 }

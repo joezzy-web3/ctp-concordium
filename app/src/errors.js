@@ -1,7 +1,7 @@
 // Contract error names and plain explanations. No browser or SDK imports, so the app
 // and the MCP server (Node) share them.
 // The contract's error variants in order; concordium-std gives the first one code -1.
-export const ERRORS = ['Parse', 'LogFull', 'LogMalformed', 'NotAdmin', 'NotSigner', 'NotSupplier', 'NotAgent', 'UnknownOrder', 'OrderExists', 'UnknownSupplier', 'SupplierExists', 'OrderClosed', 'ZeroAmount', 'BadHold', 'BadOrderSigners', 'NotOrderSigner', 'SignerNoLongerValid', 'AlreadyCommitted', 'NoInvoice', 'NotCommitted', 'AlreadyRevealed', 'WaitingForSecondRole', 'RevealDoesNotMatchCommit', 'InvoiceExists', 'TransferFailed', 'AgentNotVerified', 'RegistryUnavailable', 'PastDeadline', 'BadDate', 'AlreadyAccepted', 'OrderNotAccepted', 'RefundLocked', 'InvoiceApprovedBySupplier', 'RecountNotNeeded', 'NoRecountsLeft', 'NotPendingAdmin', 'NotOrderParty', 'DateChanged', 'ZeroQuantity', 'BadReferee', 'BadRep', 'NotReferee', 'NoDispute', 'NotOrderAgent', 'SamePerson', 'PayoutNotSupplier', 'DeliveryNotConfirmed', 'NotFullAmount', 'BackstopNotYet', 'AgentIsSupplier'];
+export const ERRORS = ['Parse', 'LogFull', 'LogMalformed', 'NotAdmin', 'NotSigner', 'NotSupplier', 'NotAgent', 'UnknownOrder', 'OrderExists', 'UnknownSupplier', 'SupplierExists', 'OrderClosed', 'ZeroAmount', 'BadHold', 'BadOrderSigners', 'NotOrderSigner', 'SignerNoLongerValid', 'AlreadyCommitted', 'NoInvoice', 'NotCommitted', 'AlreadyRevealed', 'WaitingForSecondRole', 'RevealDoesNotMatchCommit', 'InvoiceExists', 'TransferFailed', 'AgentNotVerified', 'RegistryUnavailable', 'PastDeadline', 'BadDate', 'AlreadyAccepted', 'OrderNotAccepted', 'RefundLocked', 'InvoiceApprovedBySupplier', 'RecountNotNeeded', 'NoRecountsLeft', 'NotPendingAdmin', 'NotOrderParty', 'DateChanged', 'ZeroQuantity', 'BadReferee', 'BadRep', 'NotReferee', 'NoDispute', 'NotOrderAgent', 'SamePerson', 'PayoutNotSupplier', 'DeliveryNotConfirmed', 'NotFullAmount', 'BackstopNotYet', 'AgentIsSupplier', 'BuyerIsSupplier'];
 export const EXPLAIN = {
   NotAdmin: 'Only the buyer account can do this.',
   NotSigner: 'This account is not a listed signer.',
@@ -49,6 +49,7 @@ export const EXPLAIN = {
   NotFullAmount: 'An invoice you submit yourself must be for the full escrowed amount.',
   BackstopNotYet: 'The backstop opens 90 days after the agreed date, and only for a dispute the referee never settled.',
   AgentIsSupplier: 'The agent and the supplier must be different accounts: the agent submits the invoice and the supplier approves it.',
+  BuyerIsSupplier: 'The buyer admin and the supplier must be different accounts: the buyer pays and the supplier is paid.',
 };
 export const errorName = (code) => ERRORS[-Number(code) - 1] ?? null;
 
