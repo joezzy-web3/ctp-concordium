@@ -7,9 +7,9 @@ import { MODULE_SCHEMA_B64 } from './schema.js';
 import { decodeConfig, decodeOrder, decodeSupplier, decodeDecision } from './codec.js';
 
 export const TESTNET_GENESIS_PREFIX = '4221332d34e1694168c2a0c0b3fd0f27';
-const DEFAULT_ESCROW = Number(globalThis.CTP_ESCROW ?? 13161);
+const DEFAULT_ESCROW = Number(globalThis.CTP_ESCROW ?? 13216);
 /** The demo escrow anyone can walk through with the demo cast. */
-export const DEMO_ESCROW = 13161;
+export const DEMO_ESCROW = 13216;
 /** Modules built from this repo's verifiable build. An escrow on any other module is refused. */
 export const VERIFIED_MODULES = [
   'fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0', // v9 with its source link (release escrow-v9-src1)
