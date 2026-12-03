@@ -22,6 +22,19 @@ Module `fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0`, [Veri
 | Approve | The supplier picked the invoice file; the app checked its fingerprint matched, and the supplier approved that invoice and amount from its own account | on the order |
 | **Cleared** | Claude dry-ran (Cleared), then asked again: **Cleared**, 2 CCD from `<13216,0>` to the supplier's own account `45H81t…` | [`6bba4515…81718906`](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=6bba451571591d3825928c5cb8a4051b97e6bffa3faba893ca076c4d81718906) |
 
+**x402 pre-clear on order #2, 3 Dec 2026 (10 bags, 1 CCD, invoice `LF-0002-13216`, fingerprint `8cde3bd0…`):** Claude buys Agent #1287's paid check from its capped spending wallet `3QZd…`, after asking before it spends. Every fee is a sponsored transfer: the sponsor `3Mqk4V…` pays the gas, the fee goes to Agent #1287's account `44Fc…iWeG`.
+
+| Step | What happened | Tx |
+|---|---|---|
+| Count | Receiver and the supplier's rep counted blind: 10 = 10 | on the order |
+| Invoice | Claude submitted the invoice for 1 CCD; the contract checked the agent in the registry | [`1a491206…1661c11`](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=1a491206e521f13b659eae26e25aafe7569a6493b693f1a985e5b848a1661c11) |
+| **Paid pre-clear 1** | 0.01 CCD over x402. The contract's own dry run: **would be held**, the supplier had not approved. Nothing was sent to the escrow | [`53a90bf1…1032002d`](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=53a90bf145bb75159c74bf01f41f6313519931574036582c9bb216b01032002d) |
+| Approve | The supplier approved that invoice and amount from its own account | on the order |
+| **Paid pre-clear 2** | 0.01 CCD again: **would clear**. Spent today 0.02 of the 0.5 CCD limit | [`c9e46f57…196dc53c`](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=c9e46f57b25e4d66321896bbc773db7b807611e517a97ab46e7ce237196dc53c) |
+| **Cleared** | 1 CCD from `<13216,0>` to the supplier `45H81t…` | [`61ed957a…177245d0`](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=61ed957a533c1efc7fe2c29b38ebf7ef0f27c50100f65502d2a80dca177245d0) |
+
+**A2A and Agent Card v4, 3 Dec 2026:** the card (v1.2.0, A2A protocol 0.3, served at `/.well-known/agent-card.json` and on GitHub Pages, SHA-256 `4e44fc66…3b94`) was anchored with `setAgentURI` by the owner `44Fc…iWeG`: [`e5583acd…5ad663`](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=e5583acdb1bd2c71b03c55635c27a0e727c39985ef88317b640cb0c7b45ad663). A live `message/send` to `/api/a2a` for order #1 returned its state read from `<13216,0>` (paid, 20 = 20, invoice `6c76dc72…` approved); asking whether it would clear returned the x402 terms, not a verdict.
+
 ## Who stands behind Agent #1287 (25 Nov 2026)
 
 The owner account `44Fc…iWeG` proved with Concordium ID, in zero knowledge, that it belongs to a verified adult (over 18) living in Nigeria. Nothing else was revealed. Built for the job Concordium's Agent IDP will do natively.
