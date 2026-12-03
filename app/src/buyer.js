@@ -8,6 +8,7 @@ import { act } from './act.js';
 import { h, fill, icon, chip, countdown, fmtDate, short, store, notice, holdText } from './ui.js';
 import { printPO } from './po.js';
 import { idsView } from './ids.js';
+import { sortable } from './dash.js';
 
 const ADDR_RE = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 
@@ -86,14 +87,16 @@ async function dashboard() {
       tile('t-amber', 'Waiting on someone', String(waiting.length), waiting.length ? 'see below who acts next' : 'nothing is stuck'),
       tile('t-sky', 'Paid to suppliers', `${microToCcd(paidOut)} CCD`, `${paid.length} paid ${paid.length === 1 ? 'order' : 'orders'}`)),
     h('div.dash-cols',
-      h('section.panel.attn',
-        h('div.panel-row', h('h3', 'Open orders'), h('a.inline', { href: '#/buyer/orders' }, 'All orders', icon('arrow', 14))),
-        staged.length ? h('ul.attn-list', staged.map(({ o, st }) => h('li',
+      (() => {
+        const [menu, list] = sortable(staged, ({ o, st }) => h('li',
           h('a', { href: '#/buyer/orders' },
             h('span.order-id.num', `#${o.id}`),
             h('span.attn-what', h('b.num', `${microToCcd(o.amount)} CCD`), h('span', NEXT_STEP[st.key] ?? st.label)),
-            chip(st.tone, st.label)))))
-          : h('div.empty-s', h('p', 'No open orders. Create one and the amount locks in escrow until it clears.'))),
+            chip(st.tone, st.label))));
+        return h('section.panel.attn',
+          h('div.panel-row', h('h3', 'Open orders'), h('div.panel-tools', menu, h('a.inline', { href: '#/buyer/orders' }, 'All orders', icon('arrow', 14)))),
+          staged.length ? list : h('div.empty-s', h('p', 'No open orders. Create one and the amount locks in escrow until it clears.')));
+      })(),
       h('div.dash-side',
         h('section.panel.hold',
           h('h3', 'Supplier payout hold'),

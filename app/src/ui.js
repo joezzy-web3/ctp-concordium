@@ -55,6 +55,7 @@ const ICONS = {
   calendar: 'M3 5h14v12H3zM3 9h14M7 3v4M13 3v4',
   refresh: 'M16 10a6 6 0 1 1-2-4.5M16 3v4h-4',
   inbox: 'M3 11l2-7h10l2 7v5H3zM3 11h4l1 2h4l1-2h4',
+  sort: 'M6 4v12M3 7l3-3 3 3M14 16V4M11 13l3 3 3-3',
 };
 export function icon(name, size = 18) {
   const ns = 'http://www.w3.org/2000/svg';
