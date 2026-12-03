@@ -32,6 +32,10 @@ const RULED_INVOICE_GRACE_MS: u64 = 7 * 24 * 3600 * 1000;
 /// After a delivery both gate counters confirmed, the supplier has this long past the agreed
 /// date to invoice (itself if the buyer's agent never does), and the buyer cannot refund meanwhile.
 const CONFIRMED_INVOICE_GRACE_MS: u64 = 7 * 24 * 3600 * 1000;
+/// A disputed order the referee never rules on can be returned to its funder by either side
+/// this long after the agreed date, so no money stays locked for ever (a referee who stays
+/// silent and two sides who never agree on a replacement).
+pub const BACKSTOP_MS: u64 = 90 * 24 * 3600 * 1000;
 
 #[derive(Serialize, SchemaType, Clone, Debug, PartialEq, Eq)]
 pub struct Supplier {
@@ -252,6 +256,8 @@ pub enum Error {
     DeliveryNotConfirmed,
     /// An invoice the supplier submits itself must be for the full escrowed amount.
     NotFullAmount,
+    /// The backstop opens only 90 days after the agreed date, for a dispute nobody settled.
+    BackstopNotYet,
 }
 
 impl From<LogError> for Error {
@@ -309,6 +315,11 @@ pub enum Event {
     RefereeChanged { order_id: OrderId, referee: AccountAddress },
     /// The supplier invoiced its own confirmed delivery (the buyer's agent did not).
     SupplierInvoiced { order_id: OrderId, supplier: AccountAddress, invoice_hash: HashSha2256, amount: Amount },
+    /// The agent that submitted this invoice no longer checks out in the registry, so the
+    /// supplier, who had approved this exact invoice, took it over as its own.
+    InvoiceTakenOver { order_id: OrderId, supplier: AccountAddress, agent: AccountAddress, agent_token_id: u64, invoice_hash: HashSha2256 },
+    /// A disputed order the referee never ruled on, returned to its funder by the backstop.
+    BackstopRefund { order_id: OrderId, by: AccountAddress },
 }
 
 // ---------- parameters ----------
@@ -531,9 +542,10 @@ fn invoice_deadline(o: &Order) -> Timestamp {
     }
 }
 
-/// Invoices and approvals: before the deadline, or any time once the referee ruled the goods delivered.
+/// Invoices and approvals: only until the invoice deadline. A referee "Delivered" ruling has
+/// already moved invoice_by to at least a week after the ruling, so the supplier gets that
+/// week and no more (audit 3 Dec F-02: the ruling used to lift the deadline entirely).
 fn invoice_window(ctx: &ReceiveContext, o: &Order) -> ContractResult<()> {
-    if o.ruled_delivered { return Ok(()); }
     ensure!(ctx.metadata().slot_time() <= invoice_deadline(o), Error::PastDeadline);
     Ok(())
 }
@@ -712,7 +724,9 @@ fn create_order(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, lo
             ensure!(x != y, Error::SamePerson);
         }
     }
-    ensure!(host.state().agents.get(&p.agent).is_some(), Error::NotAgent);
+    let agent_token = host.state().agents.get(&p.agent).map(|t| *t).ok_or(Error::NotAgent)?;
+    // The agent named on a new order must still check out in the registry today.
+    verify_agent(host, agent_token, &p.agent)?;
     let admin = host.state().admin;
     ensure!(![admin, p.supplier, p.receiver, p.agent].contains(&p.referee) && p.approver != Some(p.referee), Error::BadReferee);
     ensure!(p.invoice_by > ctx.metadata().slot_time(), Error::BadDate);
@@ -936,6 +950,22 @@ fn rule(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> Co
     }
 }
 
+/// The long backstop: a disputed order the referee never ruled on, and no payment, can be
+/// returned to the account that funded it by the buyer or the supplier, once BACKSTOP_MS has
+/// passed since the agreed date. Before that, the referee rules or both sides replace it.
+#[receive(contract = "ctp_escrow", name = "backstop_refund", parameter = "OrderId", error = "Error", mutable, enable_logger)]
+fn backstop_refund(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> ContractResult<()> {
+    let order_id: OrderId = ctx.parameter_cursor().get()?;
+    let order = open_order(host, order_id)?;
+    ensure!(!order.paid, Error::OrderClosed);
+    let by = order_party(ctx, host, &order)?;
+    ensure!(disputed(&order), Error::NoDispute);
+    let after = invoice_deadline(&order).timestamp_millis().saturating_add(BACKSTOP_MS);
+    ensure!(ctx.metadata().slot_time().timestamp_millis() > after, Error::BackstopNotYet);
+    logger.log(&Event::BackstopRefund { order_id, by })?;
+    close_and_refund(host, logger, order_id, order.amount, by)
+}
+
 // ---------- supplier ----------
 
 /// The supplier changes its own payout account. The hold restarts, so a hijacked
@@ -1100,6 +1130,9 @@ fn submit_invoice(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Log
     let order = open_order(host, p.order_id)?;
     ensure!(!order.paid, Error::OrderClosed);
     ensure!(order.agent == agent, Error::NotOrderAgent);
+    // Same lifecycle as approve_invoice and supplier_invoice: no invoice before the supplier
+    // has accepted the order (audit 3 Dec, finding E).
+    ensure!(order.accepted, Error::OrderNotAccepted);
     ensure!(order.invoice.is_none(), Error::InvoiceExists);
     invoice_window(ctx, &order)?;
     if let Some(mut o) = host.state_mut().orders.get_mut(&p.order_id) {
@@ -1118,17 +1151,37 @@ fn execute_payment(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Lo
     let order = open_order(host, p.order_id)?;
     // A paid order is final: no further decisions are logged for it.
     ensure!(!order.paid, Error::OrderClosed);
-    let invoice = order.invoice.clone().ok_or(Error::NoInvoice)?;
-    if caller == invoice.agent && invoice.agent != order.supplier {
-        // The agent that submitted the invoice: still registered here, and re-checked in the
-        // registry at every decision, so a revoked or transferred agent is refused at once.
+    let mut invoice = order.invoice.clone().ok_or(Error::NoInvoice)?;
+    let agent_invoice = invoice.agent != order.supplier;
+    if caller == invoice.agent && agent_invoice {
+        // The agent that submitted the invoice must still be listed here with the same token.
         let token = host.state().agents.get(&caller).map(|t| *t).ok_or(Error::NotAgent)?;
         ensure!(token == invoice.agent_token_id, Error::NotAgent);
-        verify_agent(host, token, &caller)?;
     } else {
         // The supplier or the buyer can ask too, so payment never stalls on an offline agent.
         // The rules below are the same whoever asks.
         ensure!(caller == order.supplier || caller == host.state().admin, Error::NotAgent);
+    }
+    if agent_invoice {
+        // An agent's invoice is re-checked in the registry at every decision, whoever asks
+        // (audit 3 Dec F-01: the supplier's and buyer's requests used to skip this). The check
+        // uses the registry itself, not the buyer's own agent list, so the buyer cannot block a
+        // payment by removing its agent after the supplier approved.
+        if let Err(e) = verify_agent(host, invoice.agent_token_id, &invoice.agent) {
+            // The agent no longer checks out. Its invoice is never paid as the agent's. The
+            // supplier, and only the supplier, may take over an invoice it already approved from
+            // its own account as its own invoice; the record shows the takeover. Without this,
+            // a buyer could revoke its own agent after the supplier approved and lock the money
+            // (refunds stay closed for an order that is ready to pay).
+            let approved = order.supplier_approval == Some(Approval { invoice_hash: invoice.invoice_hash, amount: invoice.amount });
+            ensure!(caller == order.supplier && approved, e);
+            let taken = Invoice { agent: order.supplier, agent_token_id: 0, invoice_hash: invoice.invoice_hash, amount: invoice.amount };
+            if let Some(mut o) = host.state_mut().orders.get_mut(&p.order_id) {
+                o.invoice = Some(taken.clone());
+            }
+            logger.log(&Event::InvoiceTakenOver { order_id: p.order_id, supplier: order.supplier, agent: invoice.agent, agent_token_id: invoice.agent_token_id, invoice_hash: invoice.invoice_hash })?;
+            invoice = taken;
+        }
     }
     let supplier = host.state().suppliers.get(&order.supplier).map(|s| s.clone()).ok_or(Error::UnknownSupplier)?;
     let now = ctx.metadata().slot_time();
