@@ -5,7 +5,7 @@ import { say, code, bold, br, txLink } from '../../ui/say.js';
 
 const TESTNET_GENESIS_PREFIX = '4221332d34e1694168c2a0c0b3fd0f27';
 // SHA-256 of the verifiable build from CI that we deploy (contract/ at the pinned commit).
-const EXPECTED_MODULE_SHA256 = 'c5b7b6cff9f55d812427549db94ef82328ee8efa84278e2b88bc2de657ef9565'; // escrow v10 (4ab92046) plus its source link (publish-module run 47138160109, release escrow-v10-src1)
+const EXPECTED_MODULE_SHA256 = 'e6bb4915c2562c4610497d2d5a909d21229dc5b3249720d40afdc9eff06b3c15'; // escrow v10 (d674d2f0) plus its source link (publish-module run 47189158385, release escrow-v10-src2)
 const DEPLOY_MODULE = 0; // AccountTransactionType.DeployModule
 const INIT_CONTRACT = 1; // AccountTransactionType.InitContract
 const HOLDS = { prod: 72 * 3600 * 1000, test: 60 * 1000 }; // 72 hours, or 1 minute for a test run
