@@ -1,7 +1,7 @@
 {
   "protocolVersion": "0.3.0",
   "name": "Clear to Pay",
-  "description": "Supplier-payment guard for AI agents. The AI asks; the escrow contract on Concordium decides. Clear to Pay submits supplier invoices but can never release payment on its own: the escrow pays only when two people have counted the delivery blind, the supplier has approved that exact invoice and amount from its own account, and the money goes to the supplier's own payout account after its hold. Other agents can talk to it over A2A (JSON-RPC message/send): where an order stands is free; a paid pre-clear check over x402 (0.01 CCD) returns the contract's own verdict and the checklist behind it. It only reads and asks; it never moves money. Its owner is proven with Concordium ID to be a verified adult living in Nigeria, anchored on-chain.",
+  "description": "Supplier-payment guard for AI agents. The AI asks; the escrow contract on Concordium decides. Clear to Pay submits supplier invoices but can never release payment on its own: the escrow pays only when the buyer's receiver and the supplier's rep have counted the delivery blind and agree, the supplier has approved that exact invoice and amount from its own account, and the money goes only to the payout account the supplier set, after its hold. Other agents can talk to it over A2A (JSON-RPC message/send): where an order stands is free; a paid pre-clear check over x402 (0.01 CCD) returns the contract's own verdict and the checklist behind it. It only reads and asks; it never moves money. Its owner is proven with Concordium ID to be a verified adult living in Nigeria, anchored on-chain.",
   "url": "https://cleartopay-concordium.vercel.app/api/a2a",
   "preferredTransport": "JSONRPC",
   "provider": {
@@ -9,7 +9,7 @@
     "url": "https://github.com/joezzy-web3/ctp-concordium"
   },
   "documentationUrl": "https://github.com/joezzy-web3/ctp-concordium#readme",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "defaultInputModes": [
     "text/plain",
     "application/json"

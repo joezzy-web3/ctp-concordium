@@ -93,7 +93,14 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules, 
   const contract = ContractAddress.create(escrow.index, escrow.subindex);
   const method = (m) => ReceiveName.fromString(`ctp_escrow.${m}`);
 
+  /** Reads a view of the escrow. Every read and dry run goes through the same check as a send:
+   *  only an escrow running the verified code with Concordium's registry (re-review 3 Dec CTP-03). */
   async function view(m, bytes) {
+    await ensureVerified();
+    return rawView(m, bytes);
+  }
+
+  async function rawView(m, bytes) {
     const res = await node.invokeContract({ contract, method: method(m), parameter: Parameter.fromBuffer(bytes ?? new Uint8Array(0)), energy: Energy.create(100000) });
     if (res?.tag !== 'success') { const r = rejection(res?.reason); const e = new Error(r.explain); e.code = r.error; throw e; }
     return res.returnValue.buffer;
@@ -101,6 +108,7 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules, 
 
   /** Runs the real contract code on live state as `invoker`. Nothing is signed, sent or paid. */
   async function simulate(m, bytes, invoker = agent.owner) {
+    await ensureVerified();
     const res = await node.invokeContract({ contract, invoker: AccountAddress.fromBase58(invoker), method: method(m), parameter: Parameter.fromBuffer(bytes), energy: Energy.create(100000) });
     if (res?.tag === 'success') return { ok: true, decisions: await decisionsIn(escrowEvents(res.events, escrow)), energy: Number(res.usedEnergy?.value ?? 0) };
     return { ok: false, ...rejection(res?.reason), energy: Number(res?.usedEnergy?.value ?? 0) };
@@ -118,7 +126,7 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules, 
       if (!verifiedModules.includes(ref) || !name.endsWith('ctp_escrow')) throw new Error(`Escrow <${escrow.index},${escrow.subindex}> is not running the verified Clear to Pay code, so this agent will not sign for it. Nothing was sent.`);
       // The verified code asks whichever registry it was created with, so the registry is part
       // of what is checked (audit 3 Dec F-07): only the official Concordium Agent Registry.
-      const cfg = await decodeConfig(await view('view_config'));
+      const cfg = await decodeConfig(await rawView('view_config'));
       if (Number(cfg.registry?.index) !== registry.index || Number(cfg.registry?.subindex) !== registry.subindex) {
         throw new Error(`Escrow <${escrow.index},${escrow.subindex}> checks agents against <${cfg.registry?.index},${cfg.registry?.subindex}>, not Concordium's Agent Registry <${registry.index},${registry.subindex}>, so this agent will not sign for it. Nothing was sent.`);
       }

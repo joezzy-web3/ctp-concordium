@@ -266,7 +266,7 @@ test('with no transaction to look up, an unpaid order is not called safe to ask 
   assert.doesNotMatch(out, /safe to/i);
 });
 
-test('an invoice that timed out is looked up; with no transaction, a second submit is harmless', async () => {
+test('an invoice that timed out is looked up; with no transaction, a resend is never called harmless (CTP-04)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ctp-inv-'));
   writeFileSync(join(dir, 'inv.pdf'), 'invoice');
   const chain = fakeChain();
@@ -277,7 +277,9 @@ test('an invoice that timed out is looked up; with no transaction, a second subm
   const chain2 = fakeChain();
   chain2.send = async () => { throw new Error('connection reset'); };
   const out2 = await makeTools(chain2, { invoiceDir: dir, ...noWait }).submitInvoice({ order_id: 1, invoice_file: join(dir, 'inv.pdf'), amount_ccd: '5' });
-  assert.match(out2, /has no invoice yet.*can only ever land once/);
+  assert.match(out2, /shows no invoice yet/);
+  assert.match(out2, /Do not submit it again yet/);
+  assert.doesNotMatch(out2, /harmless|safe to/i);
 });
 
 // ---------- F-07: the registry is part of what is verified ----------
@@ -305,4 +307,28 @@ test('the agent will not sign for an escrow that asks a registry other than Conc
   const real = createEscrow({ escrow: { index: 1, subindex: 0 }, agent: AGENT, keyFile: file, client: client(12802), verifiedModules: ['ab'.repeat(32)] });
   // With the official registry it goes past the check (and then stops at this test's fake account).
   await assert.rejects(real.send('execute_payment', executeParams(1, '00'.repeat(32)), 1000), (e) => !/Agent Registry|verified Clear to Pay code/.test(e.message));
+});
+
+test('reads and dry runs refuse a look-alike escrow too, not only sends (CTP-03)', async () => {
+  let invoked = 0;
+  const client = (moduleRef, registryIndex) => ({
+    getInstanceInfo: async () => ({ sourceModule: { moduleRef }, name: { value: 'init_ctp_escrow' } }),
+    invokeContract: async () => { invoked++; return { tag: 'success', returnValue: { buffer: configBytes(registryIndex) }, events: [] }; },
+  });
+  const wrongCode = createEscrow({ escrow: { index: 1, subindex: 0 }, agent: AGENT, client: client('cd'.repeat(32), 12802), verifiedModules: ['ab'.repeat(32)] });
+  await assert.rejects(wrongCode.viewConfig(), /not running the verified Clear to Pay code/);
+  await assert.rejects(wrongCode.simulate('execute_payment', executeParams(1, '00'.repeat(32))), /not running the verified Clear to Pay code/);
+  assert.equal(invoked, 0, 'nothing is read from a contract running other code');
+  const wrongRegistry = createEscrow({ escrow: { index: 1, subindex: 0 }, agent: AGENT, client: client('ab'.repeat(32), 99999), verifiedModules: ['ab'.repeat(32)] });
+  await assert.rejects(wrongRegistry.viewConfig(), /not Concordium's Agent Registry/);
+  await assert.rejects(wrongRegistry.simulate('execute_payment', executeParams(1, '00'.repeat(32))), /not Concordium's Agent Registry/);
+});
+
+test('the agent will not invoice an order whose supplier is its own account (CTP-02)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ctp-inv-'));
+  writeFileSync(join(dir, 'inv.pdf'), 'invoice');
+  const chain = fakeChain({ orders: [{ ...order(), supplier: AGENT.owner }] });
+  const out = await makeTools(chain, { invoiceDir: dir, ...noWait }).submitInvoice({ order_id: 1, invoice_file: join(dir, 'inv.pdf'), amount_ccd: '5' });
+  assert.match(out, /not be independent of the agent/);
+  assert.equal(chain.sent.length, 0);
 });

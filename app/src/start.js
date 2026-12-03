@@ -21,8 +21,18 @@ export async function startView() {
         h('li', h('b', 'List your people'), h('span', 'Your receiver, an optional approver, your supplier, and the AI agent.')),
         h('li', h('b', 'Order'), h('span', 'Create orders as usual. The contract decides every payment.'))),
       current()),
-    isDemo ? createPanel() : await peoplePanel(),
+    isDemo ? createPanel() : await peopleOrRefuse(),
     openPanel());
+}
+
+/** Setup is offered only on an escrow the app would open: the verified code with Concordium's
+ *  registry (re-review 3 Dec CTP-03). Anything else gets the create panel and a refusal. */
+async function peopleOrRefuse() {
+  const chk = await checkEscrow(ESCROW.index);
+  if (chk.ok) return peoplePanel();
+  return h('div',
+    h('section.panel', h('p.err', icon('alert', 16), `Escrow <${ESCROW.index},${ESCROW.subindex}> is not one the app will set up: `, chk.reason ?? 'it is not running the verified Clear to Pay code.', ' Create a new escrow below, or open another.')),
+    createPanel());
 }
 
 function current() {
@@ -99,6 +109,8 @@ async function peoplePanel() {
     const people = [v('receiver'), v('approver'), v('supplier')].filter(Boolean);
     if (new Set(people).size !== people.length) errs.push('The receiver, approver and supplier must be different accounts.');
     if (people.includes(cfg.admin)) errs.push('The buyer admin cannot also count or be the supplier.');
+    const agentAcct = own ? v('agent') : AGENT.owner;
+    if (agentAcct && people.includes(agentAcct)) errs.push('The agent’s account cannot also count or be the supplier: the agent submits the invoice, the supplier approves it and the counters count.');
     if (errs.length) return notice('no', errs.join(' '));
     if (currentAccount() !== cfg.admin) return notice('no', `Only the buyer admin (${short(cfg.admin)}) can list people on this escrow. Switch to it in the account menu.`);
     const agent = own ? v('agent') : AGENT.owner, agentId = own ? Number(v('agentId')) : AGENT.id;

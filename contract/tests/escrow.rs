@@ -1341,3 +1341,20 @@ fn the_backstop_is_only_for_disputes() {
     assert_eq!(t.err(ADMIN, "backstop_refund", &ORDER), Error::NoDispute);
     t.ok(ADMIN, "refund", &ORDER);
 }
+
+#[test]
+fn an_early_delivered_ruling_keeps_the_agreed_date_and_nothing_later() {
+    // Re-review 3 Dec CTP-01: a ruling gives the supplier the later of the agreed date and one
+    // week after the ruling. An early ruling keeps the agreed date the buyer accepted; it never
+    // opens the window past both.
+    let mut t = setup();
+    count(&mut t, QTY, QTY - 1);
+    t.ok(REFEREE, "rule", &RuleParams { order_id: ORDER, ruling: Ruling::Delivered });
+    // A week after the ruling is still before the agreed date (10 days): invoicing stays open.
+    t.wait(8 * 24 * 3600 * 1000);
+    let inv = InvoiceParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE };
+    t.ok(AGENT, "submit_invoice", &inv);
+    // Past the agreed date, which is later than a week after the ruling: closed.
+    t.past_due();
+    assert_eq!(t.err(SUPPLIER, "approve_invoice", &ApproveParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE }), Error::PastDeadline);
+}

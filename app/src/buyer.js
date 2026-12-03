@@ -167,6 +167,8 @@ function problems(d, step) {
   if (step === 0) {
     if (!ADDR_RE.test(d.supplier.trim())) p.push('Enter the supplier’s Concordium account.');
     if (!d.supplierName.trim()) p.push('Enter the supplier’s name for the purchase order.');
+    // The agent submits invoices and the supplier approves them: never the same account (re-review 3 Dec CTP-02).
+    else if (ADDR_RE.test(d.supplier.trim()) && d.supplier.trim() === CAST.agent) p.push('The supplier cannot be the account the agent runs on: the agent submits the invoice and the supplier approves it.');
   }
   if (step === 1 && !totals(d).ok) p.push('Each line needs an item, a whole quantity and a unit price in CCD.');
   if (step === 1 && !(dayEnd(d.due) > Date.now())) p.push('Pick a latest date in the future.');

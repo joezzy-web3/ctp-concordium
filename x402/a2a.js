@@ -51,8 +51,10 @@ export function makeA2A({ getOrderText, preclearUrl, defaultEscrow, ratePerMinut
     const t = now(), key = caller ?? 'unknown';
     const hits = (seen.get(key) ?? []).filter((x) => t - x < 60_000);
     hits.push(t);
+    seen.delete(key);
     seen.set(key, hits);
-    if (seen.size > 10_000) seen.clear();
+    // Bounded memory without wiping everyone's history: drop the oldest callers first.
+    while (seen.size > 10_000) seen.delete(seen.keys().next().value);
     return hits.length > ratePerMinute;
   }
 

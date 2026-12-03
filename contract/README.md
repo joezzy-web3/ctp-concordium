@@ -9,7 +9,7 @@ cargo test --lib                       # 26 rule tests, run natively
 rustup target add wasm32v1-none        # once
 cargo install --locked cargo-concordium  # once
 cargo concordium build --schema-embed --out ctp_escrow.wasm.v1
-cargo test --test escrow               # 74 end-to-end tests against the compiled module
+cargo test --test escrow               # 75 end-to-end tests against the compiled module
 ```
 
 ## Reproducible, verifiable build

@@ -101,3 +101,22 @@ test('the Agent Card is a valid A2A v0.3 card, served identically at the well-kn
   assert.ok(c.skills.some((s) => s.id === 'order-status') && c.skills.some((s) => s.id === 'preclear-order'));
   for (const s of c.skills) for (const k of ['id', 'name', 'description', 'tags']) assert.ok(s[k], `${s.id}.${k}`);
 });
+
+test('A2A over HTTP: the caller is who Vercel says, not a forwarded prefix the caller wrote (CTP-05)', async () => {
+  const { default: handler } = await import('../api/a2a.js');
+  const call = (spoof) => new Promise((done) => {
+    const res = { setHeader() { return this; }, status() { return this; }, json: (b) => done(b), end: () => done(null) };
+    handler({ method: 'POST', headers: { 'x-real-ip': '203.0.113.9', 'x-forwarded-for': `${spoof}, 203.0.113.9` },
+      body: { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { role: 'user', parts: [{ kind: 'text', text: 'would order 1 clear right now?' }] } } } }, res);
+  });
+  let last;
+  for (let i = 0; i < 31; i++) last = await call(`10.0.0.${i}`);
+  assert.deepEqual(last.error, A2A_ERRORS.busy, 'changing the forwarded prefix does not reset the limit');
+});
+
+test('A2A: the limiter drops the oldest callers instead of wiping everyone', async () => {
+  const { handle } = a2a(undefined, { ratePerMinute: 1, now: () => 0 });
+  for (let i = 0; i <= 10_000; i++) await handle(send('pre-clear order 1'), { caller: `c${i}` });
+  // The latest caller is still remembered after the map passed its bound, so it stays limited.
+  assert.deepEqual((await handle(send('pre-clear order 1'), { caller: 'c10000' })).body.error, A2A_ERRORS.busy);
+});

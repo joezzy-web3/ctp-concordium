@@ -45,7 +45,9 @@ export default async function handler(req, res) {
   res.setHeader('access-control-allow-headers', 'content-type');
   if (req.method === 'OPTIONS') { res.setHeader('access-control-allow-methods', 'POST, OPTIONS'); res.status(204).end(); return; }
   if (req.method !== 'POST') { res.status(405).setHeader('allow', 'POST').json({ error: 'method_not_allowed', agentCard: '/.well-known/agent-card.json' }); return; }
-  const caller = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || undefined;
+  // Vercel sets these itself and overwrites any value a caller sends; never trust a
+    // caller-chosen prefix (re-review 3 Dec CTP-05).
+    const caller = String(req.headers['x-real-ip'] ?? req.headers['x-vercel-forwarded-for'] ?? '').trim() || String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() || undefined;
   // Vercel parses JSON bodies; a body it could not parse arrives as a string.
   const out = await handle(req.body, { caller });
   res.status(out.status).json(out.body);

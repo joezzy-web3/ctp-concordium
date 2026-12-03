@@ -99,6 +99,10 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
   }
 
   async function submitInvoice({ order_id: id, invoice_file: file, amount_ccd: amountCcd }) {
+    // The agent submits, the supplier approves: if they are one account the approval is not
+    // independent, so the agent refuses (re-review 3 Dec CTP-02; the contract pins it in the mainnet build).
+    const ord = await chain.viewOrder(id).catch(() => null);
+    if (ord && ord.supplier === agent.owner) return `Order #${id} names this agent's own account as the supplier, so its approval would not be independent of the agent. I will not submit an invoice for it. Nothing was sent.`;
     const micro = ccdToMicro(String(amountCcd));
     if (micro == null) return 'The amount must be a CCD number, for example 25 or 0.5.';
     // Only files inside the invoices folder, after following links, and never hidden ones, so a
@@ -122,10 +126,11 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
     try { r = await chain.send('submit_invoice', bytes, dry.energy); } catch (e) {
       return afterTimeout(id, e, {
         landed: () => `It landed: order #${id} now has this invoice (fingerprint ${hash.slice(0, 12)}…). Do not submit it again; the contract would refuse a second invoice anyway (InvoiceExists).`,
-        // Without a transaction to look up, the order is the evidence: an invoice can only land once.
+        // Without a transaction to look up, an empty order is not proof the attempt was not sent
+        // (re-review 3 Dec CTP-04): never call a resend harmless; ask for a later check first.
         unsent: (o2) => (o2.invoice
           ? `Order #${id} has an invoice (fingerprint ${o2.invoice.invoice_hash.slice(0, 12)}…)${o2.invoice.invoice_hash === hash ? ', this one, so it landed' : ', but not this one'}. Do not submit again; the contract refuses a second invoice (InvoiceExists).`
-          : `Order #${id} has no invoice yet, so it most likely was not sent. Submitting again is harmless: an invoice can only ever land once (InvoiceExists).`),
+          : `Order #${id} shows no invoice yet, but without a transaction to look up I cannot tell whether the first attempt is still on its way. Do not submit it again yet: wait a minute and ask me to check order #${id} again. If an invoice appears, it is the one on record (the contract refuses any second one, InvoiceExists) and the supplier approves only the exact file it has. Only once a check a minute or more later still shows no invoice is it reasonable to submit again.`),
       });
     }
     if (!r.ok) return `The contract refused the invoice on-chain (${r.error}). ${r.explain} ${ccdscanTx(r.tx)}`;

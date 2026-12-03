@@ -44,7 +44,9 @@ export default async function handler(req, res) {
   try {
     handle ??= setup();
     const proto = req.headers['x-forwarded-proto'] ?? 'https';
-    const caller = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || undefined;
+    // Vercel sets these itself and overwrites any value a caller sends; never trust a
+    // caller-chosen prefix (re-review 3 Dec CTP-05).
+    const caller = String(req.headers['x-real-ip'] ?? req.headers['x-vercel-forwarded-for'] ?? '').trim() || String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() || undefined;
     const out = await handle({ url: `${proto}://${req.headers.host}${req.url}`, headers: req.headers, caller });
     for (const [k, v] of Object.entries(out.headers)) res.setHeader(k, v);
     // Let browsers and agents read the x402 headers cross-origin.
