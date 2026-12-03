@@ -49,3 +49,11 @@ Before deploying v10, two more independent reviews read the code at `6b3c0ae`, c
 | CTP-03 | With no transaction hash, a resend could be suggested after a minute, while a sent transaction can land for 5 minutes | The MCP server now computes the transaction hash before sending, so a lost answer is always looked up by its hash, with the time after which it can no longer land | `a send whose answer is lost is looked up by its own hash, never called safe (pre-deploy CTP-03)` |
 | CTP-05 | Rate limits trust the hosting edge's caller address | Kept, and stated as a deployment requirement in the threat model | |
 | CTP-01 | The ruling deadline is the later of the agreed date and a week after the ruling | Confirmed as the intended policy and stated that way everywhere | `an_early_delivered_ruling_keeps_the_agreed_date_and_nothing_later` |
+
+## Final review before deploy (3 Dec)
+
+The exact code deployed as v10 (commit `8fd9f59`) was reviewed once more by two independent reviewers, the contract first. Both answered **GO, no blocking findings**: no way to pay anyone but the supplier's payout account, pay more than the escrow or twice, pay without the blind counts (or a referee's ruling), the supplier's approval of the exact invoice, or a valid agent; no refund to anyone but the funder; no path that locks money for ever. Their non-blocking notes:
+
+- An admin handover passes buyer-side authority on existing orders to the new admin. This is a design choice, stated in the threat model.
+- Retire the v9 module from the app's trusted list once v10 is live. Done.
+- More boundary tests: a failed transfer leaves no Decision event, and the deadline is checked on every invoice entry point. Planned.

@@ -1,6 +1,6 @@
 # F-01: the two signers are two different verified people
 
-Status: **live on testnet.** The receiver on order #1 of escrow `<13216,0>` proved with Concordium ID and was recorded on the escrow (3 Dec 2026, escrow v9; proving the approver with the same identity was flagged as the same person. Earlier on `<13161,0>` on 25 Nov and first done on `<13151,0>` and `<13155,0>` on 24 Nov). The proof runs inside the app under ID checks (`#/buyer/ids`).
+Status: **live on testnet.** The receiver on order #1 of escrow `<13222,0>` proved with Concordium ID and was recorded on the escrow (3 Dec 2026, escrow v10, fingerprint `e302739a…`; on v9 `<13216,0>` the same day, proving the approver with the same identity was flagged as the same person. Earlier on `<13161,0>` on 25 Nov and first done on `<13151,0>` and `<13155,0>` on 24 Nov). The proof runs inside the app under ID checks (`#/buyer/ids`).
 
 ## As built
 - **Page:** `idcheck/`. The buyer creates a proof request for one counter and anchors it with RegisterData. The counter opens the request link, and their wallet answers with `requestVerifiablePresentationV1`. The buyer pastes the answer link back.

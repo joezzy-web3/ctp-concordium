@@ -1,6 +1,6 @@
 # ctp_escrow: Clear to Pay escrow contract
 
-Status: **live on Concordium testnet** at `<13216,0>`, module `fd21acb9…64e0` (v9), **[Verified on CCDExplorer](https://ccdexplorer.io/testnet/module/fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0)**. 26 rule tests and 74 end-to-end tests against the compiled module pass in CI.
+Status: **live on Concordium testnet** at `<13222,0>`, module `e6bb4915…3c15` (v10), **[Verified on CCDExplorer](https://ccdexplorer.io/testnet/module/e6bb4915c2562c4610497d2d5a909d21229dc5b3249720d40afdc9eff06b3c15)**. 26 rule tests and 74 end-to-end tests against the compiled module pass in CI.
 
 Rules and roles: see [DESIGN.md](DESIGN.md).
 
@@ -30,6 +30,6 @@ The verifiable build embeds a fingerprint of the packaged `contract/` sources, s
 
 | | |
 |---|---|
-| Contract | `<13216,0>` on Concordium testnet (v9; v8 was `<13161,0>`, v7 `<13155,0>`) |
-| Module | `fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0`: the verifiable build `a305a0c7…7592f` with the link to its source archive embedded ([publish-module run](https://github.com/joezzy-web3/ctp-concordium/actions/runs/47069952199), source in release [`escrow-v9-src1`](https://github.com/joezzy-web3/ctp-concordium/releases/tag/escrow-v9-src1)) |
+| Contract | `<13222,0>` on Concordium testnet (v10; v9 was `<13216,0>`, v8 `<13161,0>`, v7 `<13155,0>`) |
+| Module | `e6bb4915c2562c4610497d2d5a909d21229dc5b3249720d40afdc9eff06b3c15`: the verifiable build `d674d2f0…99ff83` with the link to its source archive embedded ([publish-module run](https://github.com/joezzy-web3/ctp-concordium/actions/runs/47189158385), source in release [`escrow-v10-src2`](https://github.com/joezzy-web3/ctp-concordium/releases/tag/escrow-v10-src2)) |
 | Verification | CCDExplorer rebuilds the source and shows **Verified: source and module match** |

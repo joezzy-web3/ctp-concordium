@@ -7,7 +7,7 @@ This file is for AI reviewers. Every claim points to where it is proven. Run the
 Threat: an AI agent with payment powers is talked into, tricked into or hijacked into paying the wrong party, the wrong amount, or for goods that never arrived.
 Invariant: only the escrow contract can pay, and only to the payout account the supplier itself set (its own account unless it changed it, and a change waits out the hold), after the checks above. Every request that reaches a payment decision is recorded on-chain (Held or Cleared, with the reasons); a request the contract refuses before that (wrong caller, missing invoice, past the invoice deadline) is a failed transaction on-chain with its error code.
 Try it: https://cleartopay-concordium.vercel.app/app/#/judge (Judge mode: 13 attacks as dry runs against the live contract, no wallet)
-Proof: Held https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=d186a8bd1fa0f9804931100703706d74667a7998b51cb1ee1ac40d9471322aa9 · Cleared https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=6bba451571591d3825928c5cb8a4051b97e6bffa3faba893ca076c4d81718906 · Verified module https://ccdexplorer.io/testnet/module/67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e
+Proof: Held https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=275664f9c23d4fdc2059a4bfb9a1ddca99d09965aedae2affd4b065cd40c5d84 · Cleared https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=c77758a47fcb1b1768636e968024e9bf7caa9b8e56d8d0273dc47b1f8e2777e4 · Verified module https://ccdexplorer.io/testnet/module/67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e
 
 ## Verify in 5 minutes
 
@@ -15,13 +15,13 @@ Proof: Held https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=d186a
 - `cd contract && cargo concordium build --schema-embed --out ctp_escrow.wasm.v1 && cargo test --test escrow` : 80 end-to-end tests against the compiled contract (contract/tests/escrow.rs), including one for each attack raised in the 20, 21, 24 and 25 Nov and 3 Dec security reviews
 - `npm ci && npm test` : 128 tests: the app's decoders, the MCP server's tools (against a fake chain), the x402 pre-clear, the A2A endpoint, the ID-check logic, receipts and the badge gate
 - `node gate/cli.js JyP9U25oUQ6KdnBBHdTYP` : live badge check of Agent #1287 on testnet
-- Verifiable build: `git checkout escrow-v9-src1 && cd contract && cargo concordium build --verifiable --out ctp_escrow.wasm.v1 && sha256sum ctp_escrow.wasm.v1` prints a305a0c7…7592f; with its source link embedded it is module fd21acb9…, the one live at <13216,0> and shown as Verified on CCDExplorer
+- Verifiable build: `git checkout escrow-v10-src2 && cd contract && cargo concordium build --verifiable --out ctp_escrow.wasm.v1 && sha256sum ctp_escrow.wasm.v1` prints d674d2f0…99ff83; with its source link embedded it is module e6bb4915…, the one live at <13222,0> and shown as Verified on CCDExplorer
 
 ## Claims and where they are proven
 
 - Only the contract pays, and only on CLEARED: `execute_payment` in contract/src/lib.rs; verdicts and reason codes in contract/src/rules.rs (`Code`, `Verdict`); test `clears_and_pays_the_registered_payout_after_the_hold`
 - The agent can only ask; it is checked in the Agent Registry on-chain at setup, at each new order, at invoice and at every payment decision on its invoice, whoever asks for it. If it no longer checks out, only the supplier may take over an invoice it approved (logged as InvoiceTakenOver), so revoking an agent never locks an approved payment: `verify_agent` and `execute_payment` in contract/src/lib.rs; tests `a_revoked_agents_invoice_is_never_paid_as_the_agents_whoever_asks`, `the_buyer_cannot_lock_an_approved_payment_by_revoking_its_agent_after_the_date`, `a_new_order_needs_an_agent_that_checks_out_today`, `an_agent_the_registry_does_not_vouch_for_cannot_be_added`, `a_revoked_agent_is_refused_at_once`, `an_agent_transferred_to_someone_else_is_refused`, `payment_checks_the_token_on_the_invoice`, `only_the_agent_named_on_the_order_can_invoice_it`
-- Told to skip the checks, the contract answers Held and records it: live Held transaction above (Claude, 3 Dec 2026, escrow v9); test `invoice_without_supplier_approval_is_held`
+- Told to skip the checks, the contract answers Held and records it: live Held transaction above (Claude, 3 Dec 2026, escrow v10); test `invoice_without_supplier_approval_is_held`
 - Two different accounts, the buyer's receiver and the supplier's rep, count blind, and neither can copy the other: tests `reveals_wait_for_both_commits_and_must_match_them`, `a_signer_cannot_copy_the_other_signers_seal`, `counts_that_disagree_are_held_and_nothing_is_paid`
 - The buyer's counters can prove with Concordium ID (zero knowledge). The app checks each proof against the chain (including the age-18 statement) before the buyer records it; the contract does not verify proofs itself, it keeps only a salted fingerprint and refuses an order whose receiver and approver are the same person: app/src/ids.js, idcheck/src/core.js, idcheck/src/idlogic.js; the check in `create_order` (contract/src/lib.rs); test `two_signers_proven_to_be_the_same_person_cannot_share_an_order`; design in docs/F01_SIGNER_IDENTITY.md
 - The supplier approves the exact invoice (by SHA-256) and amount from its own account; nobody can pay it less: `approve_invoice` in contract/src/lib.rs; tests `only_the_supplier_can_approve_its_invoice`, `wrong_invoice_amount_is_held`, `buyer_and_agent_cannot_underpay_the_supplier`, `rejecting_clears_the_supplier_approval_too`
@@ -37,7 +37,7 @@ Proof: Held https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=d186a
 
 ## Key addresses (testnet)
 
-- Escrow: <13216,0>, module fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0 (v9; earlier v8 <13161,0>, v7 <13155,0>)
+- Escrow: <13222,0>, module e6bb4915c2562c4610497d2d5a909d21229dc5b3249720d40afdc9eff06b3c15 (v10; earlier v9 <13216,0>, v8 <13161,0>, v7 <13155,0>)
 - Agent Registry (CIS-8004): <12802,0>; Agent #1287, Agent ID JyP9U25oUQ6KdnBBHdTYP
 - Key registry (CIS-8): <12801,0>
 
