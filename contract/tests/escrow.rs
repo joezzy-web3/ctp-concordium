@@ -1358,3 +1358,16 @@ fn an_early_delivered_ruling_keeps_the_agreed_date_and_nothing_later() {
     t.past_due();
     assert_eq!(t.err(SUPPLIER, "approve_invoice", &ApproveParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE }), Error::PastDeadline);
 }
+
+#[test]
+fn the_agent_and_the_supplier_are_never_one_account() {
+    // Re-review 3 Dec CTP-02 (escrow v10): an account that is both a registered supplier and a
+    // registered agent cannot be both on one order, so the agent can never approve its own invoice.
+    let mut t = setup();
+    t.ok(ADMIN, "register_supplier", &SupplierParams { supplier: OTHER_AGENT, payout: OTHER_AGENT });
+    let both = CreateOrderParams { supplier: OTHER_AGENT, agent: OTHER_AGENT, ..order_params(7) };
+    assert_eq!(t.call(ADMIN, "create_order", &both, PRICE).expect_err("same account").parse_return_value::<Error>().unwrap(), Error::AgentIsSupplier);
+    // The same supplier with a different agent is fine, and so is that account as another order's agent.
+    t.call(ADMIN, "create_order", &CreateOrderParams { supplier: OTHER_AGENT, ..order_params(7) }, PRICE).expect("order 7");
+    t.call(ADMIN, "create_order", &CreateOrderParams { agent: OTHER_AGENT, ..order_params(8) }, PRICE).expect("order 8");
+}

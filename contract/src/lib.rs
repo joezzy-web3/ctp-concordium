@@ -258,6 +258,8 @@ pub enum Error {
     NotFullAmount,
     /// The backstop opens only 90 days after the agreed date, for a dispute nobody settled.
     BackstopNotYet,
+    /// The agent submits the invoice and the supplier approves it, so they are never one account.
+    AgentIsSupplier,
 }
 
 impl From<LogError> for Error {
@@ -713,6 +715,9 @@ fn create_order(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, lo
     ensure!(p.expected_qty > 0, Error::ZeroQuantity);
     let receiver = host.state().signers.get(&p.receiver).map(|r| *r).ok_or(Error::BadOrderSigners)?;
     ensure!(receiver.role == Role::Receiver, Error::BadOrderSigners);
+    // The agent submits the invoice and the supplier approves it: never the same account, so the
+    // supplier's approval is always independent of the agent (re-review 3 Dec CTP-02, escrow v10).
+    ensure!(p.supplier != p.agent, Error::AgentIsSupplier);
     // The buyer's counters are neither the supplier nor the agent.
     ensure!(p.receiver != p.supplier && p.receiver != p.agent, Error::BadOrderSigners);
     if let Some(a) = p.approver {
