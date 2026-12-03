@@ -87,6 +87,16 @@ Each threat below lists the defence, where it lives and the test that fails if t
 | A malicious Agent Card URL points the badge check at a private address (SSRF) | The fetcher parses every IPv4 and IPv6 form (hex IPv4-mapped, 6to4, NAT64, Teredo, zone ids) and refuses non-public ones, at connect time too, and follows no redirects (v9, F-06) | `every spelling of a mapped or embedded private address is refused (audit 3 Dec F-06)` (test/safeFetch.test.js) |
 | A forged owner proof claims "verified adult" without proving an age | The owner proof must make the wallet prove, about its account credential, a date of birth at least 18 years back; revealing a date of birth is not enough (v9, F-05) | `only a real age-18 proof on the account credential counts (audit 3 Dec F-05)` (test/agentid.test.js) |
 
+## 8. Other agents over A2A
+
+| Threat | Defence | Test |
+|---|---|---|
+| Another agent uses A2A to move money or act as Agent #1287 | The A2A endpoint only reads: it holds no key, signs and sends nothing, and the free skill is a read of the order | `A2A: the status of an order is read from the contract and changes nothing` |
+| The paid check is obtained for free through A2A | A pre-clear request over A2A gets the x402 payment terms and the paid endpoint, never the verdict; the contract is not asked | `A2A: a pre-clear is never answered for free; it points to the paid x402 check` |
+| A look-alike escrow is read and its answer passed off as Clear to Pay's | Only escrows running the verified module and asking Concordium's Agent Registry are read; anything else is refused by name | `A2A: our own refusals are shown, a library or network error is never echoed` |
+| Flooding the endpoint, or prying configuration out of errors | Each caller is rate limited per minute; malformed input gets a JSON-RPC error; library and network errors are replaced by a fixed message; text and parts are capped in size | `A2A: each caller is rate limited`, `A2A: only message/send; malformed requests get JSON-RPC errors` |
+| A card served at the well-known path that differs from the anchored one | `.well-known/agent-card.json` is byte for byte `agent-card.json`, whose SHA-256 is anchored in the registry | `the Agent Card is a valid A2A v0.3 card, served identically at the well-known path` |
+
 ## Scope: design choices, and what protects the user
 
 - **What is on the record.** Every payment decision the contract makes (an authorised request on an open order with an invoice) is a `Decision` event with its verdict and reasons, Held or Cleared. A request the contract refuses before the rules run (a stranger asking, no invoice, a closed order) is refused on-chain as a failed transaction and pays nothing; it is visible on the chain but not a `Decision`.
