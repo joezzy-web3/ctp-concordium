@@ -187,11 +187,19 @@ $('#wallet').addEventListener('click', () => {
     .catch((e) => notice('no', h('b', 'Wallet not connected. '), String(e?.message ?? e)));
 });
 // Redraw the page when the connected account changes, so each role sees its own view at once.
+// The wallet can drop the account for a moment while it signs; a short wait before showing
+// "Connect your wallet" stops the page flashing it between two signed steps.
 let shownFor;
+let dropTimer;
 onAccount((a) => {
   walletButton(a);
-  if (shownFor !== undefined && a !== shownFor) render();
-  shownFor = a;
+  clearTimeout(dropTimer);
+  if (shownFor === undefined) { shownFor = a; return; }
+  if (!a && shownFor) {
+    dropTimer = setTimeout(() => { if (!currentAccount() && shownFor) { shownFor = null; render(); } }, 1500);
+    return;
+  }
+  if (a !== shownFor) { shownFor = a; render(); }
 });
 addEventListener('hashchange', render);
 render();

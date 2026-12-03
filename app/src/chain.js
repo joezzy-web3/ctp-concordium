@@ -88,7 +88,7 @@ function listen() {
   if (listening) return;
   listening = true;
   // Switching accounts in the wallet extension still works: the page follows it.
-  provider.on?.('accountChanged', (x) => { if (!loggedOut()) { choose(x); setAccount(x); } });
+  provider.on?.('accountChanged', (x) => { if (x && !loggedOut()) { choose(x); setAccount(x); } });
   provider.on?.('accountDisconnected', (x) => { if (!x || x === account) setAccount(null); });
 }
 
