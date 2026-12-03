@@ -1128,3 +1128,216 @@ fn a_junk_hash_from_the_agent_is_replaced_by_the_suppliers_own_invoice_too() {
     // Once approved, the supplier's own invoice is final: it is not replaced again.
     assert_eq!(t.err(SUPPLIER, "supplier_invoice", &InvoiceParams { order_id: ORDER, invoice_hash: HashSha2256([0xcc; 32]), amount: PRICE }), Error::InvoiceExists);
 }
+
+// ---------- audit 3 Dec ----------
+
+/// Who the Decision event says submitted the invoice that was decided.
+fn decided_invoice_agent(r: &ContractInvokeSuccess) -> (AccountAddress, u64) {
+    for e in T::events(r) {
+        if let Event::Decision { agent, agent_token_id, .. } = e { return (agent, agent_token_id); }
+    }
+    panic!("no Decision event");
+}
+
+#[test]
+fn a_revoked_agents_invoice_is_never_paid_as_the_agents_whoever_asks() {
+    // F-01: the supplier's and the buyer's requests used to skip the registry check.
+    let mut t = setup();
+    happy_path_until_execute(&mut t, QTY, QTY);
+    t.wait(HOLD_MS);
+    t.registry_says(AGENT, false);
+    let before = t.balance(PAYOUT);
+    let ask = ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT };
+    // The agent and the buyer are refused, and nothing moves.
+    assert_eq!(t.err(AGENT, "execute_payment", &ask), Error::AgentNotVerified);
+    assert_eq!(t.err(ADMIN, "execute_payment", &ask), Error::AgentNotVerified);
+    assert_eq!(t.balance(PAYOUT), before);
+    assert_eq!(t.order().invoice.unwrap().agent, AGENT);
+    // The supplier approved this exact invoice from its own account: it takes it over as its
+    // own, on the record, and the rules decide as always.
+    let r = t.ok(SUPPLIER, "execute_payment", &ask);
+    assert!(T::events(&r).contains(&Event::InvoiceTakenOver { order_id: ORDER, supplier: SUPPLIER, agent: AGENT, agent_token_id: 1287, invoice_hash: INVOICE }));
+    assert_eq!(t.decision(&r), (Verdict::Cleared, vec![], Some(PAYOUT)));
+    assert_eq!(decided_invoice_agent(&r), (SUPPLIER, 0));
+    assert_eq!(t.balance(PAYOUT), before + PRICE);
+}
+
+#[test]
+fn a_transferred_agents_invoice_is_refused_for_the_agent_and_the_buyer() {
+    let mut t = setup();
+    happy_path_until_execute(&mut t, QTY, QTY);
+    t.wait(HOLD_MS);
+    t.registry_says(STRANGER, true); // token 1287 now belongs to someone else
+    let before = t.balance(PAYOUT);
+    let ask = ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT };
+    assert_eq!(t.err(AGENT, "execute_payment", &ask), Error::AgentNotVerified);
+    assert_eq!(t.err(ADMIN, "execute_payment", &ask), Error::AgentNotVerified);
+    assert_eq!(t.balance(PAYOUT), before);
+    let r = t.ok(SUPPLIER, "execute_payment", &ask);
+    assert_eq!(decided_invoice_agent(&r), (SUPPLIER, 0));
+    assert_eq!(t.decision(&r).0, Verdict::Cleared);
+}
+
+#[test]
+fn the_supplier_cannot_take_over_an_invoice_it_never_approved() {
+    let mut t = setup();
+    count(&mut t, QTY, QTY);
+    t.ok(AGENT, "submit_invoice", &InvoiceParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE });
+    t.wait(HOLD_MS);
+    t.registry_says(AGENT, false);
+    let ask = ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT };
+    assert_eq!(t.err(SUPPLIER, "execute_payment", &ask), Error::AgentNotVerified);
+    assert_eq!(t.order().invoice.unwrap().agent, AGENT);
+    // Its way forward is its own invoice for the confirmed delivery.
+    let own = HashSha2256([0xcc; 32]);
+    t.ok(SUPPLIER, "supplier_invoice", &InvoiceParams { order_id: ORDER, invoice_hash: own, amount: PRICE });
+    let r = t.ok(SUPPLIER, "execute_payment", &ask);
+    assert_eq!(t.decision(&r), (Verdict::Cleared, vec![], Some(PAYOUT)));
+}
+
+#[test]
+fn a_takeover_before_the_hold_is_recorded_and_the_rules_still_hold() {
+    let mut t = setup();
+    happy_path_until_execute(&mut t, QTY, QTY);
+    t.registry_says(AGENT, false);
+    let ask = ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT };
+    let r = t.ok(SUPPLIER, "execute_payment", &ask);
+    assert_eq!(t.decision(&r).0, Verdict::Held);
+    // The takeover stands even though the payment was held...
+    assert_eq!(t.order().invoice.unwrap().agent, SUPPLIER);
+    // ...so the old agent can no longer ask, and the supplier clears it after the hold.
+    assert_eq!(t.err(AGENT, "execute_payment", &ask), Error::NotAgent);
+    t.wait(HOLD_MS);
+    let r = t.ok(SUPPLIER, "execute_payment", &ask);
+    assert_eq!(t.decision(&r), (Verdict::Cleared, vec![], Some(PAYOUT)));
+}
+
+#[test]
+fn the_buyer_cannot_block_an_approved_payment_by_removing_its_agent() {
+    // The registry check reads the registry, not the buyer's own agent list.
+    let mut t = setup();
+    happy_path_until_execute(&mut t, QTY, QTY);
+    t.past_due();
+    t.ok(ADMIN, "remove_agent", &AGENT);
+    t.wait(HOLD_MS);
+    let ask = ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT };
+    assert_eq!(t.err(AGENT, "execute_payment", &ask), Error::NotAgent);
+    assert_eq!(t.err(ADMIN, "refund", &ORDER), Error::RefundLocked);
+    let r = t.ok(SUPPLIER, "execute_payment", &ask);
+    assert_eq!(t.decision(&r), (Verdict::Cleared, vec![], Some(PAYOUT)));
+    assert_eq!(decided_invoice_agent(&r), (AGENT, 1287)); // still the agent's: it checks out
+}
+
+#[test]
+fn the_buyer_cannot_lock_an_approved_payment_by_revoking_its_agent_after_the_date() {
+    // Without the supplier's takeover, revoking the agent after the date would lock the money:
+    // the order is ready to pay, so the buyer cannot refund, and the agent cannot be paid.
+    let mut t = setup();
+    happy_path_until_execute(&mut t, QTY, QTY);
+    t.past_due();
+    t.wait(GRACE_MS + HOLD_MS);
+    t.registry_says(AGENT, false);
+    assert_eq!(t.err(ADMIN, "refund", &ORDER), Error::RefundLocked);
+    let r = t.ok(SUPPLIER, "execute_payment", &ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT });
+    assert_eq!(t.decision(&r), (Verdict::Cleared, vec![], Some(PAYOUT)));
+}
+
+#[test]
+fn a_delivered_ruling_gives_one_week_to_invoice_and_no_more() {
+    // F-02: the ruling used to lift the invoice deadline for ever.
+    let mut t = setup();
+    count(&mut t, QTY, QTY - 1);
+    t.past_due();
+    t.ok(REFEREE, "rule", &RuleParams { order_id: ORDER, ruling: Ruling::Delivered });
+    t.wait(7 * 24 * 3600 * 1000 + 1);
+    let inv = InvoiceParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE };
+    assert_eq!(t.err(AGENT, "submit_invoice", &inv), Error::PastDeadline);
+    assert_eq!(t.err(SUPPLIER, "approve_invoice", &ApproveParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE }), Error::PastDeadline);
+    assert_eq!(t.err(SUPPLIER, "supplier_invoice", &inv), Error::PastDeadline);
+    let payout = t.balance(PAYOUT);
+    let before = t.balance(ADMIN);
+    t.ok(ADMIN, "refund", &ORDER);
+    assert!(t.balance(ADMIN) > before + PRICE - Amount::from_ccd(1));
+    assert_eq!(t.balance(PAYOUT), payout);
+}
+
+#[test]
+fn an_approved_invoice_after_a_delivered_ruling_is_paid_after_the_week() {
+    // Invoiced and approved inside the week: the order is ready to pay, so the week ending
+    // (or the hold still running) does not open a refund.
+    let mut t = setup();
+    count(&mut t, QTY, QTY - 1);
+    t.past_due();
+    t.ok(REFEREE, "rule", &RuleParams { order_id: ORDER, ruling: Ruling::Delivered });
+    t.ok(AGENT, "submit_invoice", &InvoiceParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE });
+    t.ok(SUPPLIER, "approve_invoice", &ApproveParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE });
+    t.wait(7 * 24 * 3600 * 1000 + 1);
+    assert_eq!(t.err(ADMIN, "refund", &ORDER), Error::RefundLocked);
+    assert_eq!(execute(&mut t), (Verdict::Cleared, vec![], Some(PAYOUT)));
+}
+
+#[test]
+fn after_a_delivered_ruling_the_supplier_can_invoice_itself_within_the_week() {
+    let mut t = setup();
+    count(&mut t, QTY, QTY - 1);
+    t.past_due();
+    t.ok(REFEREE, "rule", &RuleParams { order_id: ORDER, ruling: Ruling::Delivered });
+    t.ok(ADMIN, "remove_agent", &AGENT);
+    t.ok(SUPPLIER, "supplier_invoice", &InvoiceParams { order_id: ORDER, invoice_hash: INVOICE, amount: PRICE });
+    t.wait(HOLD_MS);
+    let r = t.ok(SUPPLIER, "execute_payment", &ExecuteParams { order_id: ORDER, receipt_hash: RECEIPT });
+    assert_eq!(t.decision(&r), (Verdict::Cleared, vec![], Some(PAYOUT)));
+}
+
+#[test]
+fn no_invoice_before_the_supplier_accepts() {
+    // Finding E: submit_invoice now follows the same lifecycle as approval.
+    let mut t = setup();
+    t.call(ADMIN, "create_order", &order_params(7), PRICE).expect("second order");
+    assert_eq!(t.err(AGENT, "submit_invoice", &InvoiceParams { order_id: 7, invoice_hash: INVOICE, amount: PRICE }), Error::OrderNotAccepted);
+    t.ok(SUPPLIER, "accept_order", &AcceptParams { order_id: 7, invoice_by: DUE, rep: REP });
+    t.ok(AGENT, "submit_invoice", &InvoiceParams { order_id: 7, invoice_hash: INVOICE, amount: PRICE });
+}
+
+#[test]
+fn a_new_order_needs_an_agent_that_checks_out_today() {
+    let mut t = setup();
+    t.registry_says(AGENT, false);
+    assert_eq!(t.call(ADMIN, "create_order", &order_params(7), PRICE).expect_err("revoked agent").parse_return_value::<Error>().unwrap(), Error::AgentNotVerified);
+    t.registry_says(AGENT, true);
+    t.call(ADMIN, "create_order", &order_params(7), PRICE).expect("order 7");
+}
+
+#[test]
+fn a_dispute_nobody_settles_can_be_returned_after_ninety_days() {
+    let mut t = setup();
+    count(&mut t, 40, QTY); // disputed: the counts disagree
+    t.past_due();
+    assert_eq!(t.err(ADMIN, "refund", &ORDER), Error::RefundLocked);
+    assert_eq!(t.err(SUPPLIER, "backstop_refund", &ORDER), Error::BackstopNotYet);
+    t.wait(BACKSTOP_MS);
+    assert_eq!(t.err(STRANGER, "backstop_refund", &ORDER), Error::NotOrderParty);
+    assert_eq!(t.err(REFEREE, "backstop_refund", &ORDER), Error::NotOrderParty);
+    let before = t.balance(ADMIN); // the funder
+    let r = t.ok(SUPPLIER, "backstop_refund", &ORDER);
+    assert!(T::events(&r).contains(&Event::BackstopRefund { order_id: ORDER, by: SUPPLIER }));
+    assert_eq!(t.balance(ADMIN), before + PRICE);
+    assert!(t.order().refunded);
+    assert_eq!(t.err(ADMIN, "backstop_refund", &ORDER), Error::OrderClosed);
+}
+
+#[test]
+fn the_backstop_is_only_for_disputes() {
+    // A confirmed delivery is never sent back by the backstop, however long it waits.
+    let mut t = setup();
+    count(&mut t, QTY, QTY);
+    t.past_due();
+    t.wait(GRACE_MS + BACKSTOP_MS);
+    assert_eq!(t.err(ADMIN, "backstop_refund", &ORDER), Error::NoDispute);
+    // Nothing counted at all: the ordinary refund after the date applies instead.
+    let mut t = setup();
+    t.past_due();
+    t.wait(BACKSTOP_MS);
+    assert_eq!(t.err(ADMIN, "backstop_refund", &ORDER), Error::NoDispute);
+    t.ok(ADMIN, "refund", &ORDER);
+}

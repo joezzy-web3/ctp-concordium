@@ -7,6 +7,7 @@ import {
 } from '@concordium/web-sdk';
 import { ConcordiumGRPCWebClient } from '@concordium/web-sdk/grpc';
 import { RESOURCE, boundToAccount, presentedCredIds, revealed, toHex } from './idlogic.js';
+import { provesMinimumAge } from './agentid.js';
 
 // This module is bundled on its own, with its own copy of the SDK, so it keeps its own node
 // client: SDK values made here (account addresses, credential ids) are only recognised by
@@ -49,6 +50,10 @@ export const presentationJSON = (p) => (typeof p?.toJSON === 'function' ? p.toJS
  */
 export async function verifyAnswer(escrow, signer, requestJSON, presentation) {
   const grpc = grpcClient;
+  // The request is this page's own, but check it anyway: it must be for this counter on this
+  // escrow and make the wallet prove an age of at least 18 (audit 3 Dec F-05, defence in depth).
+  const given = (requestJSON?.context?.given ?? []).find((g) => g?.label === 'ResourceID')?.context;
+  if (given !== RESOURCE(escrow, signer) || !provesMinimumAge(requestJSON)) throw new Error('This ID check request is not one this page made for this counter. Create a new request.');
   const request = VerificationRequestV1.fromJSON(requestJSON);
   const vp = VerifiablePresentationV1.fromJSON(presentation);
   const res = await VerificationAuditRecordV1.createChecked(`ctp:${escrow.index}:${signer}:${Date.now()}`, request, vp, grpc, 'Testnet');

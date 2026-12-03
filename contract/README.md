@@ -1,6 +1,6 @@
 # ctp_escrow: Clear to Pay escrow contract
 
-Status: **live on Concordium testnet** at `<13161,0>`, module `67e4c0b6…db6e` (v8), **[Verified on CCDExplorer](https://ccdexplorer.io/testnet/module/67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e)**. 26 rule tests and 61 end-to-end tests against the compiled module pass in CI.
+Status: **live on Concordium testnet** at `<13216,0>`, module `fd21acb9…64e0` (v9), **[Verified on CCDExplorer](https://ccdexplorer.io/testnet/module/fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0)**. 26 rule tests and 74 end-to-end tests against the compiled module pass in CI.
 
 Rules and roles: see [DESIGN.md](DESIGN.md).
 
@@ -9,7 +9,7 @@ cargo test --lib                       # 26 rule tests, run natively
 rustup target add wasm32v1-none        # once
 cargo install --locked cargo-concordium  # once
 cargo concordium build --schema-embed --out ctp_escrow.wasm.v1
-cargo test --test escrow               # 61 end-to-end tests against the compiled module
+cargo test --test escrow               # 74 end-to-end tests against the compiled module
 ```
 
 ## Reproducible, verifiable build
@@ -30,6 +30,6 @@ The verifiable build embeds a fingerprint of the packaged `contract/` sources, s
 
 | | |
 |---|---|
-| Contract | `<13161,0>` on Concordium testnet (v8; v7 was `<13155,0>`) |
-| Module | `67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e`: the verifiable build `36764425…2cc04` with the link to its source archive embedded ([publish-module run](https://github.com/joezzy-web3/ctp-concordium/actions/runs/45600450904), source in release [`escrow-v8-src1`](https://github.com/joezzy-web3/ctp-concordium/releases/tag/escrow-v8-src1)) |
+| Contract | `<13216,0>` on Concordium testnet (v9; v8 was `<13161,0>`, v7 `<13155,0>`) |
+| Module | `fd21acb9c6b8df3ec328a95435f75b6b0b7750db13acbc24466dfb0245c764e0`: the verifiable build `a305a0c7…7592f` with the link to its source archive embedded ([publish-module run](https://github.com/joezzy-web3/ctp-concordium/actions/runs/47069952199), source in release [`escrow-v9-src1`](https://github.com/joezzy-web3/ctp-concordium/releases/tag/escrow-v9-src1)) |
 | Verification | CCDExplorer rebuilds the source and shows **Verified: source and module match** |

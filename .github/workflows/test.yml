@@ -21,7 +21,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           npm run -s build:pages
-          git diff --exit-code -- sign/app.js anchor/app.js link/app.js deploy/app.js console/app.js app/app.js
+          git diff --exit-code -- sign/app.js anchor/app.js link/app.js deploy/app.js app/app.js
 
   contract:
     name: Escrow contract (rules, WASM build, end-to-end tests)
@@ -59,7 +59,7 @@ jobs:
           sha256sum dist/*
       - name: Re-verify the module against its packaged source
         run: cargo concordium verify-build --module dist/ctp_escrow.wasm.v1 --source dist/ctp_escrow.wasm.v1.tar
-      - name: Embedded parameter schema (base64, for the console page)
+      - name: Embedded parameter schema (base64, for app/src/schema.js)
         run: |
           cargo concordium schema-base64 --module dist/ctp_escrow.wasm.v1 --out dist/schema.b64
           echo "SCHEMA_B64=$(tr -d '\n' < dist/schema.b64)"

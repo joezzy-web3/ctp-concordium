@@ -85,7 +85,10 @@ export function accountVerifyKeys(info) {
   return out;
 }
 
-export function createEscrow({ escrow, agent, keyFile, client, verifiedModules } = {}) {
+/** The CIS-8004 Agent Registry on Concordium testnet. An escrow that asks any other contract is refused. */
+export const TESTNET_REGISTRY = { index: 12802, subindex: 0 };
+
+export function createEscrow({ escrow, agent, keyFile, client, verifiedModules, registry = TESTNET_REGISTRY } = {}) {
   const node = client ?? new ConcordiumGRPCNodeClient(NODE.host, NODE.port, credentials.createSsl(), { timeout: 15000 });
   const contract = ContractAddress.create(escrow.index, escrow.subindex);
   const method = (m) => ReceiveName.fromString(`ctp_escrow.${m}`);
@@ -113,6 +116,12 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules }
       const ref = String(info?.sourceModule?.moduleRef ?? info?.sourceModule ?? '').toLowerCase();
       const name = String(info?.name?.value ?? info?.name ?? '');
       if (!verifiedModules.includes(ref) || !name.endsWith('ctp_escrow')) throw new Error(`Escrow <${escrow.index},${escrow.subindex}> is not running the verified Clear to Pay code, so this agent will not sign for it. Nothing was sent.`);
+      // The verified code asks whichever registry it was created with, so the registry is part
+      // of what is checked (audit 3 Dec F-07): only the official Concordium Agent Registry.
+      const cfg = await decodeConfig(await view('view_config'));
+      if (Number(cfg.registry?.index) !== registry.index || Number(cfg.registry?.subindex) !== registry.subindex) {
+        throw new Error(`Escrow <${escrow.index},${escrow.subindex}> checks agents against <${cfg.registry?.index},${cfg.registry?.subindex}>, not Concordium's Agent Registry <${registry.index},${registry.subindex}>, so this agent will not sign for it. Nothing was sent.`);
+      }
     })();
     try { await verified; } catch (e) { verified = null; throw e; }
   }
@@ -145,6 +154,17 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules }
     return { ok: true, tx: tx64, decisions: await decisionsIn(escrowEvents(sum.events, escrow)) };
   }
 
+  /** What happened to a transaction sent earlier: { status } until it is final, then
+   *  { status: 'finalized', ok, decisions } or { status: 'finalized', ok: false, error, explain }. */
+  async function txOutcome(txHex) {
+    const st = await node.getBlockItemStatus(TransactionHash.fromHexString(txHex));
+    const status = String(st?.status ?? 'unknown');
+    if (status !== 'finalized') return { status };
+    const sum = st.outcome?.summary;
+    if (sum?.type === 'accountTransaction' && sum.transactionType === 'failed') return { status, ok: false, ...rejection(sum.rejectReason) };
+    return { status, ok: true, decisions: await decisionsIn(escrowEvents(sum?.events, escrow)) };
+  }
+
   async function listOrders(max = 200) {
     const out = [];
     let misses = 0;
@@ -160,7 +180,7 @@ export function createEscrow({ escrow, agent, keyFile, client, verifiedModules }
     viewConfig: async () => decodeConfig(await view('view_config')),
     viewOrder: async (id) => ({ id, ...(await decodeOrder(await view('view_order', u64le(id)))) }),
     viewSupplier: async (addr) => { try { return await decodeSupplier(await view('view_supplier', AccountAddress.fromBase58(addr).decodedAddress)); } catch (e) { if (e.code === 'UnknownSupplier') return null; throw e; } },
-    listOrders, simulate, send,
+    listOrders, simulate, send, txOutcome,
     /** Throws unless the escrow runs a verified Clear to Pay module (needs verifiedModules). */
     checkVerified: ensureVerified,
   };

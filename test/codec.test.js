@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decodeOrder, decodeSupplier, decodeConfig, refundAllowed, invoiceOpen, supplierCanInvoice, invoiceWrongAmount, recountAllowed, readyToPay, deliveryConfirmed, disputed, orderStage, approverWindowEnd, microToCcd, accountAddress, ccdToMicro, sealPreimage, sealOf, accountBytes as addrBytes } from '../app/src/codec.js';
+import { decodeOrder, decodeSupplier, decodeConfig, refundAllowed, invoiceOpen, backstopAllowed, backstopFrom, BACKSTOP_MS, supplierCanInvoice, invoiceWrongAmount, recountAllowed, readyToPay, deliveryConfirmed, disputed, orderStage, approverWindowEnd, microToCcd, accountAddress, ccdToMicro, sealPreimage, sealOf, accountBytes as addrBytes } from '../app/src/codec.js';
 import { createHash } from 'node:crypto';
 import { accountBytes } from '../link/encode.js';
 
@@ -95,6 +95,19 @@ test('refund, recount and payment rules mirror the contract', async () => {
   assert.equal(orderStage({ ...o, accepted: false }, null, 0, due - 1).key, 'accept');
   assert.equal(orderStage({ ...o, gate_met: false }, null, 0, due + 1).key, 'expired');
   assert.equal(orderStage(repCounted, null, 0, due + 1).key, 'dispute');
+  // Audit 3 Dec F-02: a Delivered ruling moves the date at least a week out, and no further.
+  const ruled = { ...repCounted, ruled_delivered: true, invoice_by: due + WEEK, invoice: null, supplier_approval: null };
+  assert.equal(invoiceOpen(ruled, due + WEEK), true, 'inside the week after the ruling');
+  assert.equal(invoiceOpen(ruled, due + WEEK + 1), false, 'not after it');
+  assert.equal(refundAllowed(ruled, due + WEEK + 1), true, 'nothing approved in the week: the buyer can take it back');
+  assert.equal(orderStage(ruled, null, 0, due + WEEK + 1).key, 'expired');
+  assert.equal(refundAllowed({ ...ruled, reveals: ready.reveals, invoice: ready.invoice, supplier_approval: ready.supplier_approval }, due + WEEK + 1), false, 'approved in the week: the supplier\u2019s money');
+  // The 90-day backstop, for a dispute nobody settles.
+  assert.equal(backstopFrom(repCounted), due + BACKSTOP_MS);
+  assert.equal(backstopAllowed(repCounted, due + BACKSTOP_MS), false);
+  assert.equal(backstopAllowed(repCounted, due + BACKSTOP_MS + 1), true);
+  assert.equal(backstopAllowed(ready, due + BACKSTOP_MS * 2), false, 'never for a confirmed delivery');
+  assert.equal(backstopAllowed({ ...o, gate_met: false }, due + BACKSTOP_MS * 2), false, 'never without a dispute');
 });
 
 test('decodes the v6 fields: gate record, gate count time, referee proposal', async () => {

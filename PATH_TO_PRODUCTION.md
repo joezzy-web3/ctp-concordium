@@ -6,18 +6,19 @@ Each step below extends that working system. None of them changes the core rule:
 
 ## 1. An independent audit, then mainnet
 
-**Today:** escrow v8 has been through five external AI audits (19, 20, 21, 24 Nov, and a re-check on 25 Nov). Every finding that can move or lock money is fixed and tested; the rest are design choices (`contract/DESIGN.md`) or listed below as before-mainnet work. 26 rule tests and 61 end-to-end tests run on the compiled contract in CI. Every deployed module is a verifiable build that anyone can rebuild and match on-chain.
+**Today:** escrow v9 has been through six external AI reviews (19, 20, 21, 24 and 25 Nov, and a whole-repository review on 3 Dec). Every finding that can move or lock money is fixed and tested; the rest are design choices (`contract/DESIGN.md`) or listed below as before-mainnet work. 26 rule tests and 74 end-to-end tests run on the compiled contract in CI. Every deployed module is a verifiable build that anyone can rebuild and match on-chain.
 
 **Next:**
 - A human security audit of the escrow contract, scoped to the payment rules and the registry check.
 - Deploy the same verifiable build to mainnet, with Agent #1287's mainnet counterpart registered in the Concordium agent registry. Only the init parameters change.
 - Build with the contract's `mainnet` feature, which already raises the minimum payout hold to 24 hours. On testnet the app defaults to 72 hours and offers 1 minute only as a labelled test setting; on mainnet no escrow can be created with a hold short enough to rush a new payout account.
-- Add a long backstop for money that can never move, for example when a referee stays silent and the two sides never agree on a replacement: after 90 days with no ruling and no payment, either side can return the money to the funder.
+- Pin Concordium's mainnet Agent Registry address in the contract itself. On testnet the app and the MCP server refuse any escrow that asks a registry other than `<12802,0>`, so a copy of the verified code pointed at a fake registry is never opened or signed for.
+- Tie each paid pre-clear answer to its payment, so a caller who paid but lost the connection can fetch the same answer again without paying twice. Today the answer is worked out before the fee is taken, and nothing is charged if the contract cannot be asked.
 - Alert people, not just screens. A payout-account change is already flagged in the app and to the agent; production adds email or push alerts from an indexer, so the supplier and buyer hear about it within the hold.
 - Encrypt the ID-check answer for the buyer's page (a one-time key from the buyer's browser), so the link a counter sends back carries only ciphertext, and derive the ID salt from fresh randomness kept in the buyer's backup instead of from a wallet signature. Today the answer travels as a link the counter sends privately, the app deletes it once recorded and after 24 hours if not, and only a salted fingerprint goes on-chain.
 - Start with a per-order cap during the pilot, raised as order history builds.
 
-**What protects users in the meantime:** the testnet build already refuses by default. If the contract cannot read the registry, or anything is missing, the request is Held, never paid.
+**What protects users in the meantime:** the testnet build already refuses by default. If the contract cannot read the registry, or anything is missing, the request is Held, never paid. A dispute that nobody settles can be returned to its funder 90 days after the date, so no money is locked for ever.
 
 ## 2. Stablecoin payouts
 
@@ -63,7 +64,7 @@ Run with one buyer and its regular suppliers on a recurring order, such as weekl
 
 ## Where to check the work
 
-- Escrow `<13161,0>` on [CCDExplorer](https://ccdexplorer.io/testnet/instance/13161/0) and [CCDScan](https://testnet.ccdscan.io/?dentity=contract&dcontractAddressIndex=13161&dcontractAddressSubIndex=0)
+- Escrow `<13216,0>` on [CCDExplorer](https://ccdexplorer.io/testnet/instance/13216/0) and [CCDScan](https://testnet.ccdscan.io/?dentity=contract&dcontractAddressIndex=13216&dcontractAddressSubIndex=0)
 - Contract rules and design: [contract/DESIGN.md](contract/DESIGN.md)
 - Signer identity design: [docs/F01_SIGNER_IDENTITY.md](docs/F01_SIGNER_IDENTITY.md)
 - MCP server: [mcp/README.md](mcp/README.md)

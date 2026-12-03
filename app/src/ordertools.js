@@ -3,7 +3,7 @@
 // these only offer what it would accept right now, and explain the rest.
 import { act } from './act.js';
 import { askForPayment } from './payreceipt.js';
-import { MAX_RECOUNTS, deliveryConfirmed, invoiceApproved, pastDue, readyToPay, recountAllowed, refundAllowed, deliveryOnRecord, disputed, microToCcd } from './codec.js';
+import { MAX_RECOUNTS, deliveryConfirmed, invoiceApproved, pastDue, readyToPay, recountAllowed, refundAllowed, deliveryOnRecord, disputed, microToCcd, backstopAllowed, backstopFrom } from './codec.js';
 import { h, chip, icon, fmtDate, notice, short } from './ui.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -71,6 +71,18 @@ export function refereeBlock(o, side) {
     h('details.change', h('summary', 'Referee not answering? Propose another'),
       h('p.fine', `Both sides must agree on a new referee. The ${other} sees your proposal and can agree to it.`),
       h('div.count-row', input, propose)));
+}
+
+/** The long backstop for a dispute nobody settles: after the referee has been silent for 90 days
+ *  past the date (and both sides never agreed a replacement), either side can return the money
+ *  to the account that funded the order. Shown only on a disputed order past its date. */
+export function backstopControl(o) {
+  if (!disputed(o) || !pastDue(o)) return null;
+  if (!backstopAllowed(o)) return h('p.fine', icon('clock', 14), ` If the referee never rules, either side can send the money back to the buyer from ${fmtDay(backstopFrom(o))}.`);
+  return h('button.btn.text.small.danger', { type: 'button', onclick: (e) => {
+    if (!confirm(`The referee has not ruled for 90 days. Send ${microToCcd(o.amount)} CCD on order #${o.id} back to the account that funded it? The order closes.`)) return;
+    run(e.currentTarget, 'backstop_refund', o.id, `Order #${o.id} closed by the backstop. The money went back to the buyer.`);
+  } }, 'Send the money back (backstop)');
 }
 
 /** Recount: both signers count again, blind. Only for unsealed counts that disagree. */

@@ -20,6 +20,12 @@ The assistant never approves invoices, counts deliveries or moves money itself: 
 belong to the supplier, the counters and the contract. Every sending tool dry-runs first
 and sends nothing the contract would refuse.
 
+If the network times out after a request was sent, the server looks the transaction up and
+reports what the contract decided (Held or Cleared, with the reasons). If it cannot find out
+yet, it says so and tells the assistant not to send the request again; it never calls a
+request safe to repeat when the outcome is unknown. Sending the same invoice twice is
+harmless: the contract refuses the second (`InvoiceExists`).
+
 ## Set up (Windows with Ubuntu/WSL, Claude Desktop)
 
 1. In Ubuntu, update the repo and install: `cd ~/ctp-concordium && git pull && npm install`
@@ -63,7 +69,8 @@ prompt-injected assistant cannot fingerprint a key or any other file.
 
 Optional environment: `CTP_ESCROW` (contract index, default the live one) and
 `CTP_RECEIPTS_DIR` (default `~/.local/share/clear-to-pay/receipts`). The server signs only
-for an escrow running the verified Clear to Pay module, and flags a supplier payout account
+for an escrow running the verified Clear to Pay module and asking Concordium's Agent Registry
+`<12802,0>`, and flags a supplier payout account
 that changed within the hold.
 
 ## Paid checks over x402 (optional)

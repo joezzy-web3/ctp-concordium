@@ -105,7 +105,11 @@ export async function checkReceiptAgainstDecision(r, d, escrow) {
   req(escrow == null || r.escrow === `<${escrow.index},${escrow.subindex}>`, 'the decision was made by a different contract');
   req(r.order_id === Number(d.order_id), 'different order');
   req(r.asked_by === d.asked_by, 'a different account asked for this decision');
-  req(!r.invoice || (r.invoice.agent === d.agent && r.invoice.agent_token_id === Number(d.agent_token_id)), 'a different agent submitted the invoice');
+  // A supplier who takes over an approved invoice from an agent the registry no longer vouches
+  // for (escrow v9) is recorded as its submitter, with token 0: the receipt, written before the
+  // request, still names the agent. That one case is a match; any other difference is not.
+  const takenOver = d.agent === r.supplier && Number(d.agent_token_id) === 0 && r.asked_by === r.supplier;
+  req(!r.invoice || takenOver || (r.invoice.agent === d.agent && r.invoice.agent_token_id === Number(d.agent_token_id)), 'a different agent submitted the invoice');
   if (d.verdict === 'Cleared') req(d.paid_to === r.payout_account, 'the money went to a different account than the receipt shows');
   return p;
 }

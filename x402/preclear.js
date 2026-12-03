@@ -84,20 +84,28 @@ export function makePreclear({ facilitator, chainFor, payTo, price = DEFAULT_PRI
 
     let payload;
     try { payload = decodePaymentSignatureHeader(sig); } catch { return json(400, { error: 'bad_payment', message: 'The payment header could not be read.' }); }
+    // The payment must be for this exact question (audit 3 Dec F-03): a payment made for one
+    // order is never spent on another order's answer. Checked before verifying or settling.
+    if (payload?.resource?.url !== resource.url) {
+      return json(402, { error: 'resource_mismatch', message: 'This payment was made for a different question. Nothing was charged.', expected: resource.url }, {});
+    }
     const v = await server.verifyPayment(payload, requirements);
     if (!v.isValid) {
       const pr = await server.createPaymentRequiredResponse([requirements], resource, v.invalidReason ?? 'invalid_payment');
       return json(402, pr, { 'payment-required': encodePaymentRequiredHeader(pr) });
     }
-    // Settle first: the answer is only given once the fee is final on-chain.
-    const settled = await server.settlePayment(payload, requirements);
-    if (!settled.success) {
-      const pr = await server.createPaymentRequiredResponse([requirements], resource, settled.errorReason ?? 'settlement_failed');
-      return json(402, pr, { 'payment-required': encodePaymentRequiredHeader(pr) });
-    }
 
-    // The contract's own answer, simulated as the supplier (the rules are the same whoever asks).
-    const sim = await chain.simulate('execute_payment', executeParams(orderId, ZERO), order.supplier);
+    // Work out the answer BEFORE taking the fee (audit 3 Dec F-09): if the node or the dry run
+    // fails, the caller is told so and nothing is charged. After settlement nothing can fail but
+    // the reply itself. The answer is the contract's state at `checkedAt`, a moment before the fee.
+    let sim;
+    try {
+      // The contract's own answer, simulated as the supplier (the rules are the same whoever asks).
+      sim = await chain.simulate('execute_payment', executeParams(orderId, ZERO), order.supplier);
+    } catch {
+      return json(503, { error: 'unavailable', message: 'The contract could not be asked right now. Nothing was charged; try again shortly.' }, { 'retry-after': '30' });
+    }
+    const checkedAt = new Date(now()).toISOString();
     const d = sim.ok ? sim.decisions[0] : null;
     const answer = !sim.ok
       ? { verdict: 'Refused', reason: sim.error, explain: sim.explain }
@@ -108,8 +116,15 @@ export function makePreclear({ facilitator, chainFor, payTo, price = DEFAULT_PRI
       const [supplier, config] = await Promise.all([chain.viewSupplier?.(order.supplier) ?? null, chain.viewConfig?.() ?? null]);
       checks = orderChecks(order, supplier, config, now());
     } catch { checks = null; }
+
+    // Then take the fee: the answer is only given once the fee is final on-chain.
+    const settled = await server.settlePayment(payload, requirements);
+    if (!settled.success) {
+      const pr = await server.createPaymentRequiredResponse([requirements], resource, settled.errorReason ?? 'settlement_failed');
+      return json(402, pr, { 'payment-required': encodePaymentRequiredHeader(pr) });
+    }
     return json(200, {
-      escrow: `<${escrow},0>`, order: orderId, ...answer, checks,
+      escrow: `<${escrow},0>`, order: orderId, ...answer, checks, checkedAt,
       note: 'The escrow contract’s own dry run. Nothing was sent to the escrow; only the fee moved.',
       fee: { amount: price, asset, payTo, payer: settled.payer, transaction: settled.transaction, network: settled.network },
     }, { 'payment-response': encodePaymentResponseHeader(settled) });

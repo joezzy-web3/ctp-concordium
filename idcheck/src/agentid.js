@@ -36,15 +36,39 @@ export function buildIdentityFile({ agentId, owner, record, auditAnchorTx, reque
   };
 }
 
+/** YYYYMMDD as a number, for a UTC date. */
+const ymd = (d) => d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+
+/**
+ * True when the request makes the wallet prove, about its account credential, that the date of
+ * birth is no later than MIN_AGE years before `now` (audit 3 Dec F-05: the old check only looked
+ * for the text "dob", which a request that merely reveals the date of birth also contains).
+ * The proven fact "born on or before <upper>" only becomes truer with time, so a proof made
+ * earlier stays valid. One day of slack covers a wallet that dated the request in local time.
+ */
+export function provesMinimumAge(request, now = Date.now()) {
+  const cutoff = new Date(now);
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - MIN_AGE);
+  cutoff.setUTCDate(cutoff.getUTCDate() + 1);
+  const latest = ymd(cutoff);
+  return (request?.subjectClaims ?? []).some((c) => c?.type === 'identity'
+    && Array.isArray(c.source) && c.source.includes('accountCredential')
+    && (c.statements ?? []).some((s) => s?.type === 'AttributeInRange' && s.attributeTag === 'dob'
+      && /^\d{8}$/.test(String(s.lower)) && /^\d{8}$/.test(String(s.upper))
+      && Number(s.lower) <= Number(s.upper) && Number(s.upper) <= latest));
+}
+
+/** The resource id the request was made for (its ResourceID context entry). */
+const resourceOf = (request) => (request?.context?.given ?? []).find((g) => g?.label === 'ResourceID')?.context;
+
 /** Everything that can be checked without a node. Returns { ok, country, reasons[] }. */
-export function checkIdentityShape(file, { agentId, owner }) {
+export function checkIdentityShape(file, { agentId, owner, now = Date.now() }) {
   const reasons = [];
   if (file?.type !== 'ClearToPayAgentIdentity' || file?.version !== 1) reasons.push('not a Clear to Pay agent identity file');
   if (file?.agent !== agentId) reasons.push(`it is about agent #${file?.agent}, not #${agentId}`);
   if (file?.owner !== owner) reasons.push('it names a different owner account');
-  const req = JSON.stringify(file?.record?.request ?? {});
-  if (!req.includes(OWNER_RESOURCE(agentId, owner))) reasons.push('the proof request was made for a different agent or owner');
-  if (!/"dob"/.test(req)) reasons.push('the request does not ask for a minimum age');
+  if (resourceOf(file?.record?.request) !== OWNER_RESOURCE(agentId, owner)) reasons.push('the proof request was made for a different agent or owner');
+  if (!provesMinimumAge(file?.record?.request, now)) reasons.push(`the request does not make the wallet prove an age of at least ${MIN_AGE}`);
   const country = revealed(file?.record?.presentation)[COUNTRY] ?? null;
   if ((file?.proves?.countryOfResidence ?? null) !== country) reasons.push('the summary does not match the proof');
   if (!/^[0-9a-f]{64}$/i.test(file?.auditAnchorTx ?? '')) reasons.push('no on-chain anchor for the proof');

@@ -1,6 +1,6 @@
 # Plan and open items
 
-**Status (25 Nov 2026):** build order items 1–4 done; escrow v8 live at `<13161,0>` with full runs (Held, Cleared, x402 pre-clear). Open before 9 Dec: demo video upload, writeup. Before mainnet: see [PATH_TO_PRODUCTION.md](PATH_TO_PRODUCTION.md). The sections below are the working log, oldest decisions first.
+**Status (3 Dec 2026):** build order items 1–4 done; escrow v9 live at `<13216,0>` after the 3 Dec review, with the full run with Claude (Held, Cleared); v8 `<13161,0>` before it. Open before 9 Dec: demo video upload, writeup. Before mainnet: see [PATH_TO_PRODUCTION.md](PATH_TO_PRODUCTION.md). The sections below are the working log, oldest decisions first.
 
 ## Dates (UTC)
 - **Checkpoint 1:** Sun 22 Nov, 23:59 (idea text; draft Sat 21 Nov)

@@ -1,0 +1,139 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "Clear to Pay",
+  "description": "Supplier-payment guard for AI agents. The AI asks; the escrow contract on Concordium decides. Clear to Pay submits supplier invoices but can never release payment on its own: the escrow pays only when two people have counted the delivery blind, the supplier has approved that exact invoice and amount from its own account, and the money goes to the supplier's own payout account after its hold. Other agents can talk to it over A2A (JSON-RPC message/send): where an order stands is free; a paid pre-clear check over x402 (0.01 CCD) returns the contract's own verdict and the checklist behind it. It only reads and asks; it never moves money. Its owner is proven with Concordium ID to be a verified adult living in Nigeria, anchored on-chain.",
+  "url": "https://cleartopay-concordium.vercel.app/api/a2a",
+  "preferredTransport": "JSONRPC",
+  "provider": {
+    "organization": "Clear to Pay (@joezzyweb3)",
+    "url": "https://github.com/joezzy-web3/ctp-concordium"
+  },
+  "documentationUrl": "https://github.com/joezzy-web3/ctp-concordium#readme",
+  "version": "1.2.0",
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "authentication": {
+    "schemes": []
+  },
+  "skills": [
+    {
+      "id": "order-status",
+      "name": "Where an order stands (free, A2A)",
+      "description": "Send an A2A message/send to https://cleartopay-concordium.vercel.app/api/a2a naming an order (and optionally an escrow index): the answer is read live from the escrow contract (stage, counts, invoice, supplier approval, who acts next) and changes nothing. Only escrows running the Verified Clear to Pay module with Concordium's Agent Registry are read.",
+      "tags": [
+        "a2a",
+        "orders",
+        "escrow",
+        "read-only"
+      ],
+      "examples": [
+        "Status of order 1 on escrow 13216",
+        "{\"kind\":\"data\",\"data\":{\"skill\":\"order-status\",\"order\":1,\"escrow\":13216}}"
+      ]
+    },
+    {
+      "id": "preclear-order",
+      "name": "Pre-clear a payment (paid, x402)",
+      "description": "Would this order's payment clear right now? Returns the escrow contract's own dry-run verdict (Cleared, Held with reasons, or Refused) plus the checklist behind it: delivery counts, invoice and supplier approval, payout account and its hold, deadline. Nothing is sent to the escrow. Pay per request over x402: GET https://cleartopay-concordium.vercel.app/api/preclear?order=<n>[&escrow=<index>] answers 402 with the payment requirements; pay 0.01 CCD (exact scheme, Concordium testnet, gas sponsored) and get the answer. Works for any escrow running the Verified Clear to Pay module.",
+      "tags": [
+        "x402",
+        "payments",
+        "invoice",
+        "pre-clear",
+        "paid"
+      ],
+      "examples": [
+        "GET /api/preclear?order=1&escrow=13216",
+        "A2A message/send: \"Would order 1 on escrow 13216 clear right now?\""
+      ]
+    },
+    {
+      "id": "check-invoice",
+      "name": "Submit and check an invoice",
+      "description": "Submits a supplier invoice's SHA-256 fingerprint to a Clear to Pay escrow and asks for payment. Never pays: the contract decides, and answers Cleared or Held with reason codes, on-chain.",
+      "tags": [
+        "invoice",
+        "payments",
+        "fraud",
+        "accountability"
+      ]
+    },
+    {
+      "id": "agent-identity",
+      "name": "Who stands behind this agent",
+      "description": "The owner of Agent #1287 proved with Concordium ID, in zero knowledge, that they are a verified adult living in Nigeria; nothing else is revealed. Proof file: https://cleartopay-concordium.vercel.app/app/agent-identity.json, anchored on-chain (tx 08550d8eff6c0bb48048ce9a50000108a9a3daa2717ecfde0ac02e33d215734e). Check it live: https://cleartopay-concordium.vercel.app/app/#/agent/identity",
+      "tags": [
+        "concordium-id",
+        "zero-knowledge",
+        "accountability"
+      ]
+    },
+    {
+      "id": "verify-agent",
+      "name": "Verify a counterparty agent",
+      "description": "Checks another agent's Verified by Concordium badge and Agent Card hash before dealing with it.",
+      "tags": [
+        "badge",
+        "cis-8004",
+        "verification"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge — on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9U25oUQ6KdnBBHdTYP",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:44FcwcyGN5cPLqtPtaCcJTnELkb9TM4PKpmVTQppJXQAmbiWeG"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:44FcwcyGN5cPLqtPtaCcJTnELkb9TM4PKpmVTQppJXQAmbiWeG",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9U25oUQ6KdnBBHdTYP",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      },
+      {
+        "uri": "https://www.x402.org",
+        "description": "Paid skills over x402 (HTTP 402) on Concordium",
+        "required": false,
+        "params": {
+          "endpoint": "https://cleartopay-concordium.vercel.app/api/preclear",
+          "skill": "preclear-order",
+          "scheme": "exact",
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "price": "10000",
+          "priceUnit": "microCCD",
+          "payTo": "44FcwcyGN5cPLqtPtaCcJTnELkb9TM4PKpmVTQppJXQAmbiWeG",
+          "gas": "sponsored by the service"
+        }
+      }
+    ]
+  },
+  "registrations": [
+    {
+      "agentId": 1287,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

@@ -167,8 +167,14 @@ export const invoiceWrongAmount = (o) => Boolean(o.invoice) && o.invoice.amount 
  *  the gate counts. Returns when that window ends, or null when there is none. */
 export const approverWindowEnd = (o, holdMs) => (o.approver && !o.ruled_delivered && countOf(o, 'Approver') === undefined && o.gate_counted_at != null ? o.gate_counted_at + holdMs : null);
 export const recountAllowed = (o, now = Date.now()) => !o.paid && !o.refunded && !pastDue(o, now) && gateSealed(o) && !deliveryConfirmed(o) && o.recounts < MAX_RECOUNTS;
-/** Invoices and approvals: before the date, or any time after the referee ruled the goods delivered. */
-export const invoiceOpen = (o, now = Date.now()) => o.ruled_delivered || now <= invoiceDeadline(o);
+/** Invoices and approvals: until the invoice deadline. A referee "Delivered" ruling already moved
+ *  the date to at least a week after the ruling (same rule as the contract since audit 3 Dec F-02). */
+export const invoiceOpen = (o, now = Date.now()) => now <= invoiceDeadline(o);
+/** Same as the contract's BACKSTOP_MS: a dispute nobody settles can be returned to the funder
+ *  by either side this long after the invoice deadline. */
+export const BACKSTOP_MS = 90 * 24 * 3600 * 1000;
+export const backstopFrom = (o) => invoiceDeadline(o) + BACKSTOP_MS;
+export const backstopAllowed = (o, now = Date.now()) => disputed(o) && now > backstopFrom(o);
 
 /** Supplier, as returned by view_supplier. payout_set_at is milliseconds since 1970. */
 export async function decodeSupplier(bytes) {
@@ -195,7 +201,7 @@ export function orderStage(o, supplier, holdMs, now = Date.now()) {
   if (o.paid) return { key: 'paid', label: 'Paid', tone: 'ok' };
   if (pastDue(o, now) && !readyToPay(o) && disputed(o)) return { key: 'dispute', label: 'Date passed, delivery disputed: the referee decides', tone: 'hold' };
   if (pastDue(o, now) && !readyToPay(o) && !o.ruled_delivered && deliveryConfirmed(o) && now <= invoiceDeadline(o)) return { key: 'grace', label: 'Delivered, date passed: the supplier has until the grace week ends to invoice', tone: 'hold', until: invoiceDeadline(o) };
-  if (pastDue(o, now) && !readyToPay(o) && !(o.ruled_delivered)) return { key: 'expired', label: 'Date passed, not ready: buyer can take the money back', tone: 'hold' };
+  if (pastDue(o, now) && !readyToPay(o) && now > invoiceDeadline(o)) return { key: 'expired', label: 'Date passed, not ready: buyer can take the money back', tone: 'hold' };
   if (!o.accepted) return { key: 'accept', label: 'Waiting for the supplier to accept', tone: 'wait' };
   if (!deliveryConfirmed(o)) {
     if (!gateSealed(o)) return { key: 'counting', label: `Counting at the gate: ${['Receiver', 'SupplierRep'].filter((r) => o.commits.some((c) => c.role === r)).length} of 2 sealed`, tone: 'wait' };
