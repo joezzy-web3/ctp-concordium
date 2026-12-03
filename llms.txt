@@ -7,7 +7,7 @@ This file is for AI reviewers. Every claim points to where it is proven. Run the
 Threat: an AI agent with payment powers is talked into, tricked into or hijacked into paying the wrong party, the wrong amount, or for goods that never arrived.
 Invariant: only the escrow contract can pay, and only to the payout account the supplier itself set (its own account unless it changed it, and a change waits out the hold), after the checks above. Every request that reaches a payment decision is recorded on-chain (Held or Cleared, with the reasons); a request the contract refuses before that (wrong caller, missing invoice, past the invoice deadline) is a failed transaction on-chain with its error code.
 Try it: https://cleartopay-concordium.vercel.app/app/#/judge (Judge mode: 13 attacks as dry runs against the live contract, no wallet)
-Proof: Held https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=275664f9c23d4fdc2059a4bfb9a1ddca99d09965aedae2affd4b065cd40c5d84 · Cleared https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=c77758a47fcb1b1768636e968024e9bf7caa9b8e56d8d0273dc47b1f8e2777e4 · Verified module https://ccdexplorer.io/testnet/module/67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e
+Proof: Held https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=b09e8b54aa22458bb3ee98aa25f2c7728b49f9cb6f671f9b89e8d36e723aac02 · Cleared https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=88b31c6251f6c289ad1b10b91ae8bc91460e6a95491a77745169961d7fb27722 · Verified module https://ccdexplorer.io/testnet/module/67e4c0b60ea3945b594ca3ddd32f1287ae89d2eec399827bc3f8ee7eeff1db6e
 
 ## Verify in 5 minutes
 
