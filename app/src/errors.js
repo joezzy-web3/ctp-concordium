@@ -1,7 +1,7 @@
 // Contract error names and plain explanations. No browser or SDK imports, so the app
 // and the MCP server (Node) share them.
 // The contract's error variants in order; concordium-std gives the first one code -1.
-export const ERRORS = ['Parse', 'LogFull', 'LogMalformed', 'NotAdmin', 'NotSigner', 'NotSupplier', 'NotAgent', 'UnknownOrder', 'OrderExists', 'UnknownSupplier', 'SupplierExists', 'OrderClosed', 'ZeroAmount', 'BadHold', 'BadOrderSigners', 'NotOrderSigner', 'SignerNoLongerValid', 'AlreadyCommitted', 'NoInvoice', 'NotCommitted', 'AlreadyRevealed', 'WaitingForSecondRole', 'RevealDoesNotMatchCommit', 'InvoiceExists', 'TransferFailed', 'AgentNotVerified', 'RegistryUnavailable', 'PastDeadline', 'BadDate', 'AlreadyAccepted', 'OrderNotAccepted', 'RefundLocked', 'InvoiceApprovedBySupplier', 'RecountNotNeeded', 'NoRecountsLeft', 'NotPendingAdmin', 'NotOrderParty', 'DateChanged', 'ZeroQuantity', 'BadReferee', 'BadRep', 'NotReferee', 'NoDispute', 'NotOrderAgent', 'SamePerson', 'PayoutNotSupplier', 'DeliveryNotConfirmed', 'NotFullAmount'];
+export const ERRORS = ['Parse', 'LogFull', 'LogMalformed', 'NotAdmin', 'NotSigner', 'NotSupplier', 'NotAgent', 'UnknownOrder', 'OrderExists', 'UnknownSupplier', 'SupplierExists', 'OrderClosed', 'ZeroAmount', 'BadHold', 'BadOrderSigners', 'NotOrderSigner', 'SignerNoLongerValid', 'AlreadyCommitted', 'NoInvoice', 'NotCommitted', 'AlreadyRevealed', 'WaitingForSecondRole', 'RevealDoesNotMatchCommit', 'InvoiceExists', 'TransferFailed', 'AgentNotVerified', 'RegistryUnavailable', 'PastDeadline', 'BadDate', 'AlreadyAccepted', 'OrderNotAccepted', 'RefundLocked', 'InvoiceApprovedBySupplier', 'RecountNotNeeded', 'NoRecountsLeft', 'NotPendingAdmin', 'NotOrderParty', 'DateChanged', 'ZeroQuantity', 'BadReferee', 'BadRep', 'NotReferee', 'NoDispute', 'NotOrderAgent', 'SamePerson', 'PayoutNotSupplier', 'DeliveryNotConfirmed', 'NotFullAmount', 'BackstopNotYet'];
 export const EXPLAIN = {
   NotAdmin: 'Only the buyer account can do this.',
   NotSigner: 'This account is not a listed signer.',
@@ -24,9 +24,9 @@ export const EXPLAIN = {
   InvoiceExists: 'An invoice was already submitted for this order.',
   ZeroAmount: 'Attach an amount to fund the order.',
   TransferFailed: 'The payout transfer failed.',
-  AgentNotVerified: 'The Concordium agent registry does not show this agent as active and owned by this account.',
+  AgentNotVerified: 'The Concordium agent registry does not show this agent as active and owned by this account. If this agent submitted an invoice the supplier approved, the supplier can ask for payment instead: it then takes the invoice over as its own, on the record.',
   RegistryUnavailable: 'The contract could not read the agent registry, so it refused to be safe. Try again.',
-  PastDeadline: 'The latest date for delivery and invoice has passed. Nothing new can be added unless both sides agree a new date.',
+  PastDeadline: 'The latest date for delivery and invoice has passed (for a delivery the referee ruled delivered, the week after the ruling has passed). Nothing new can be added unless both sides agree a new date.',
   BadDate: 'Pick a date in the future.',
   AlreadyAccepted: 'You already accepted this order.',
   OrderNotAccepted: 'Accept the order first. Then you can approve its invoice.',
@@ -47,6 +47,7 @@ export const EXPLAIN = {
   PayoutNotSupplier: 'A new supplier is always paid to its own account. Only the supplier can choose another payout account, from its own wallet.',
   DeliveryNotConfirmed: 'You can invoice yourself only once the receiver’s and your rep’s counts both confirm the delivery.',
   NotFullAmount: 'An invoice you submit yourself must be for the full escrowed amount.',
+  BackstopNotYet: 'The backstop opens 90 days after the agreed date, and only for a dispute the referee never settled.',
 };
 export const errorName = (code) => ERRORS[-Number(code) - 1] ?? null;
 

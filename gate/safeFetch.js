@@ -24,17 +24,51 @@ export function isPrivateAddress(ip) {
       || (a === 198 && (b === 18 || b === 19));         // benchmarking
   }
   if (net.isIPv6(ip)) {
-    const x = ip.toLowerCase();
-    const mapped = x.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    return x === '::' || x === '::1'
-      || /^f[cd]/.test(x)        // unique local fc00::/7
-      || /^fe[89ab]/.test(x)     // link-local fe80::/10
-      || /^ff/.test(x)           // multicast
-      || /^64:ff9b:/.test(x)     // NAT64
-      || /^2001:db8:/.test(x);   // documentation
+    // Parse to the 8 real 16-bit groups, so every spelling of one address is judged the same
+    // (audit 3 Dec F-06: "::ffff:7f00:1" is 127.0.0.1 written in hex).
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    const v4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+    const zero = (n) => g.slice(0, n).every((x) => x === 0);
+    if (zero(8)) return true;                                        // ::
+    if (zero(7) && g[7] === 1) return true;                          // ::1 loopback
+    if (zero(5) && g[5] === 0xffff) return isPrivateAddress(v4(g[6], g[7])); // ::ffff:a.b.c.d mapped
+    if (zero(6)) return isPrivateAddress(v4(g[6], g[7]));            // ::a.b.c.d (deprecated compatible form)
+    if (zero(4) && g[4] === 0xffff && g[5] === 0) return true;       // ::ffff:0:a.b.c.d (SIIT translated)
+    if (g[0] === 0x64 && g[1] === 0xff9b) return true;               // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+    if (g[0] === 0x2002) return isPrivateAddress(v4(g[1], g[2]));    // 6to4 carries an IPv4 address
+    if (g[0] === 0x2001 && g[1] === 0) return true;                  // Teredo
+    if (g[0] === 0x2001 && g[1] === 0xdb8) return true;              // documentation
+    if (g[0] === 0x100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true; // discard-only 100::/64
+    if ((g[0] & 0xfe00) === 0xfc00) return true;                     // unique local fc00::/7
+    if ((g[0] & 0xffc0) === 0xfe80) return true;                     // link-local fe80::/10
+    if ((g[0] & 0xffc0) === 0xfec0) return true;                     // old site-local fec0::/10
+    if ((g[0] & 0xff00) === 0xff00) return true;                     // multicast
+    return false;
   }
   return true; // not an IP at all: refuse
+}
+
+/** The 8 groups of an IPv6 address as numbers, or null. Accepts "::", an embedded IPv4 tail
+ *  and a zone id ("fe80::1%eth0", whose zone is dropped). */
+export function ipv6Groups(ip) {
+  let s = String(ip).toLowerCase().split('%')[0];
+  const tail = s.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (tail) {
+    if (!net.isIPv4(tail[2])) return null;
+    const [a, b, c, d] = tail[2].split('.').map(Number);
+    s = `${tail[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const part = (h) => (h ? h.split(':') : []);
+  const head = part(halves[0]);
+  const rest = halves.length === 2 ? part(halves[1]) : [];
+  const missing = 8 - head.length - rest.length;
+  if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
+  const all = [...head, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...rest];
+  if (all.length !== 8 || all.some((x) => !/^[0-9a-f]{1,4}$/.test(x))) return null;
+  return all.map((x) => parseInt(x, 16));
 }
 
 /** DNS lookup that refuses non-public answers. Used by the socket itself. */

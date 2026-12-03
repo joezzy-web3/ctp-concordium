@@ -211,14 +211,98 @@ test('a recently changed payout account is called out', async () => {
   assert.match(await makeTools(chain).getOrder({ order_id: 1 }), /payout account was changed about 2 hours ago/);
 });
 
-// Suggested by Claude after the 25 Nov run: a timeout reads the order back instead of guessing.
-test('a payment request with no answer reads the order back and says whether it landed', async () => {
+// Suggested by Claude after the 25 Nov run, tightened after the 3 Dec audit (F-04): a timeout
+// looks the transaction up; an unpaid order never counts as proof that nothing landed.
+const timedOut = () => { const e = new Error('Sent, but the node did not confirm it in time.'); e.sent = true; e.tx = 'cd'.repeat(32); throw e; };
+const noWait = { sleep: async () => {} };
+
+test('a payment request with no answer looks the transaction up and reports a paid order', async () => {
   const chain = fakeChain();
-  const order = await chain.viewOrder(1);
-  chain.send = async () => { const e = new Error('Sent, but the node did not confirm it in time.'); e.sent = true; e.tx = 'cd'.repeat(32); throw e; };
-  chain.viewOrder = async () => ({ ...order, paid: true });
-  const out = await makeTools(chain, { receiptsDir: mkdtempSync(join(tmpdir(), 'ctp-')) }).requestPayment({ order_id: 1 });
+  chain.send = async () => timedOut();
+  chain.txOutcome = async () => ({ status: 'finalized', ok: true, decisions: [{ verdict: 'Cleared', codes: [], paid_to: SUP }] });
+  const out = await makeTools(chain, { receiptsDir: mkdtempSync(join(tmpdir(), 'ctp-')), ...noWait }).requestPayment({ order_id: 1 });
   assert.match(out, /node did not confirm it in time/);
-  assert.match(out, /It went through: order #1 is paid\. Do not ask again/);
+  assert.match(out, /it is final\. The contract decided this request: Cleared/);
+  assert.match(out, /do not ask again/);
   assert.match(out, new RegExp('cd'.repeat(32)));
+});
+
+test('a timed-out request the contract HELD is reported as decided, never as safe to repeat (F-04)', async () => {
+  const chain = fakeChain();
+  chain.send = async () => timedOut();
+  chain.txOutcome = async () => ({ status: 'finalized', ok: true, decisions: [{ verdict: 'Held', codes: ['HeldPayoutCoolOff'], paid_to: null }] });
+  const out = await makeTools(chain, { receiptsDir: mkdtempSync(join(tmpdir(), 'ctp-')), ...noWait }).requestPayment({ order_id: 1 });
+  assert.match(out, /decided this request: Held/);
+  assert.match(out, /do not ask again for it/);
+  assert.doesNotMatch(out, /safe to/i);
+});
+
+test('a request still pending on the chain is not sent again', async () => {
+  const chain = fakeChain();
+  chain.send = async () => timedOut();
+  let looks = 0;
+  chain.txOutcome = async () => { looks++; return { status: 'committed' }; };
+  const out = await makeTools(chain, { receiptsDir: mkdtempSync(join(tmpdir(), 'ctp-')), ...noWait }).requestPayment({ order_id: 1 });
+  assert.equal(looks, 4);
+  assert.match(out, /still committed, not final yet\. Do not send it again/);
+  assert.doesNotMatch(out, /safe to/i);
+});
+
+test('a refused transaction is reported as refused', async () => {
+  const chain = fakeChain();
+  chain.send = async () => timedOut();
+  chain.txOutcome = async () => ({ status: 'finalized', ok: false, error: 'AgentNotVerified', explain: 'The registry no longer vouches for this agent.' });
+  const out = await makeTools(chain, { receiptsDir: mkdtempSync(join(tmpdir(), 'ctp-')), ...noWait }).requestPayment({ order_id: 1 });
+  assert.match(out, /the contract refused it \(AgentNotVerified\)/);
+});
+
+test('with no transaction to look up, an unpaid order is not called safe to ask again', async () => {
+  const chain = fakeChain();
+  chain.send = async () => { throw new Error('connection reset'); };
+  const out = await makeTools(chain, { receiptsDir: mkdtempSync(join(tmpdir(), 'ctp-')), ...noWait }).requestPayment({ order_id: 1 });
+  assert.match(out, /may not have been sent/);
+  assert.match(out, /does not show whether this request was decided/);
+  assert.match(out, /Do not ask again yet/);
+  assert.doesNotMatch(out, /safe to/i);
+});
+
+test('an invoice that timed out is looked up; with no transaction, a second submit is harmless', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ctp-inv-'));
+  writeFileSync(join(dir, 'inv.pdf'), 'invoice');
+  const chain = fakeChain();
+  chain.send = async () => timedOut();
+  chain.txOutcome = async () => ({ status: 'finalized', ok: true, decisions: [] });
+  const out = await makeTools(chain, { invoiceDir: dir, ...noWait }).submitInvoice({ order_id: 1, invoice_file: join(dir, 'inv.pdf'), amount_ccd: '5' });
+  assert.match(out, /it is final\. It landed: order #1 now has this invoice/);
+  const chain2 = fakeChain();
+  chain2.send = async () => { throw new Error('connection reset'); };
+  const out2 = await makeTools(chain2, { invoiceDir: dir, ...noWait }).submitInvoice({ order_id: 1, invoice_file: join(dir, 'inv.pdf'), amount_ccd: '5' });
+  assert.match(out2, /has no invoice yet.*can only ever land once/);
+});
+
+// ---------- F-07: the registry is part of what is verified ----------
+const configBytes = (registryIndex) => {
+  const b = new Uint8Array(32 + 1 + 8 + 8 + 8);
+  const dv = new DataView(b.buffer);
+  dv.setBigUint64(33, 60000n, true);
+  dv.setBigUint64(41, BigInt(registryIndex), true);
+  return b;
+};
+
+test('the agent will not sign for an escrow that asks a registry other than Concordium\'s', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ctp-'));
+  const file = join(dir, 'agent.key');
+  writeFileSync(file, TEST_SK, { mode: 0o600 });
+  let reachedKeys = false; // the fake account lookup, reached only after the escrow checks
+  const client = (registryIndex) => ({
+    getInstanceInfo: async () => ({ sourceModule: { moduleRef: 'ab'.repeat(32) }, name: { value: 'init_ctp_escrow' } }),
+    invokeContract: async () => ({ tag: 'success', returnValue: { buffer: configBytes(registryIndex) } }),
+    getAccountInfo: async () => { reachedKeys = true; throw new Error('stop here'); },
+  });
+  const fake = createEscrow({ escrow: { index: 1, subindex: 0 }, agent: AGENT, keyFile: file, client: client(99999), verifiedModules: ['ab'.repeat(32)] });
+  await assert.rejects(fake.send('execute_payment', executeParams(1, '00'.repeat(32)), 1000), /not Concordium's Agent Registry <12802,0>/);
+  assert.equal(reachedKeys, false, 'refused before anything about the key is checked');
+  const real = createEscrow({ escrow: { index: 1, subindex: 0 }, agent: AGENT, keyFile: file, client: client(12802), verifiedModules: ['ab'.repeat(32)] });
+  // With the official registry it goes past the check (and then stops at this test's fake account).
+  await assert.rejects(real.send('execute_payment', executeParams(1, '00'.repeat(32)), 1000), (e) => !/Agent Registry|verified Clear to Pay code/.test(e.message));
 });

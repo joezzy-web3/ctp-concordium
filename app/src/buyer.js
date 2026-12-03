@@ -1,7 +1,7 @@
 // Buyer space: Readiness, New order (wizard with review and one signature), Orders.
 import { AGENT, ESCROW, isDemo, currentAccount, listOrders, viewConfig, viewSupplier } from './chain.js';
 import { ccdToMicro, microToCcd, orderStage, invoiceApproved, gateSealed, deliveryConfirmed } from './codec.js';
-import { dateBlock, refereeBlock, recountButton, askPaymentButton, refundControl, buyerCanReject, countsLine, dayEnd, defaultDue, iso, fmtDay } from './ordertools.js';
+import { dateBlock, refereeBlock, backstopControl, recountButton, askPaymentButton, refundControl, buyerCanReject, countsLine, dayEnd, defaultDue, iso, fmtDay } from './ordertools.js';
 import { receiptPanel } from './payreceipt.js';
 import { CAST } from './cast.js';
 import { act } from './act.js';
@@ -343,6 +343,7 @@ async function ordersView() {
         st.until ? [h('dt', 'Payout hold ends'), h('dd', fmtDate(st.until))] : null),
       o.paid || o.refunded ? null : dateBlock(o, currentAccount(), 'buyer'),
       refereeBlock(o, 'buyer'),
+      backstopControl(o),
       receiptPanel(o),
       h('div.actions',
         askPaymentButton(o),

@@ -86,3 +86,17 @@ test('a receipt’s facts are compared with the order the contract holds', async
   assert.match(compareReceiptWithOrder({ ...r, amount_micro: '1' }, order).join(), /escrowed amount differs/);
   assert.match(compareReceiptWithOrder(r, { ...order, ruled_delivered: !order.ruled_delivered }).join(), /referee ruling/);
 });
+
+test('a supplier takeover of an approved invoice still matches its receipt, and nothing else does', async () => {
+  // v9 (audit 3 Dec F-01): when the agent no longer checks out in the registry, the supplier may
+  // take over the invoice it approved; the decision then names the supplier with token 0.
+  const order = await readyOrder();
+  const r = await build({ askedBy: order.supplier });
+  const base = { ...(await decodeDecision(hex(F.decision_cleared))), receipt_hash: await escrowReceiptHash(r), asked_by: order.supplier, paid_to: S };
+  assert.deepEqual(await checkReceiptAgainstDecision(r, { ...base, agent: order.supplier, agent_token_id: 0 }, ESCROW), []);
+  // The same shape asked by anyone but the supplier, or another account with token 0, is not a takeover.
+  const byBuyer = await build({ askedBy: AG });
+  const d2 = { ...base, receipt_hash: await escrowReceiptHash(byBuyer), asked_by: AG, agent: order.supplier, agent_token_id: 0 };
+  assert.match((await checkReceiptAgainstDecision(byBuyer, d2, ESCROW)).join(), /different agent/);
+  assert.match((await checkReceiptAgainstDecision(r, { ...base, agent: AP, agent_token_id: 0 }, ESCROW)).join(), /different agent/);
+});

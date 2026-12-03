@@ -53,7 +53,7 @@ function payoutWarning(o, sup, holdMs, now = Date.now()) {
   return ` Warning: the supplier’s payout account was changed about ${hours} hour${hours === 1 ? '' : 's'} ago, to ${short(sup.payout)}. Confirm it with the supplier on a number already on file before anyone relies on it; the contract will not pay there until the hold ends.`;
 }
 
-export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir = process.env.CTP_RECEIPTS_DIR ?? join(homedir(), '.local/share/clear-to-pay/receipts'), invoiceDir = process.env.CTP_INVOICE_DIR ?? join(homedir(), 'Downloads'), fetch: fetchImpl } = {}) {
+export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir = process.env.CTP_RECEIPTS_DIR ?? join(homedir(), '.local/share/clear-to-pay/receipts'), invoiceDir = process.env.CTP_INVOICE_DIR ?? join(homedir(), 'Downloads'), fetch: fetchImpl, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const { escrow, agent } = chain;
   const where = `escrow <${escrow.index},${escrow.subindex}> on Concordium testnet`;
 
@@ -120,9 +120,13 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
     if (!chain.canSend) return `Dry run passed: the contract would accept this invoice (fingerprint ${hash.slice(0, 12)}…, ${microToCcd(micro)} CCD). Sending needs CTP_AGENT_KEY_FILE; nothing was sent.`;
     let r;
     try { r = await chain.send('submit_invoice', bytes, dry.energy); } catch (e) {
-      return afterTimeout(id, e, (o2) => (o2.invoice
-        ? `It landed: order #${id} now has an invoice (fingerprint ${o2.invoice.invoice_hash.slice(0, 12)}…). Do not submit it again; the contract would refuse a second invoice anyway (InvoiceExists).`
-        : `Order #${id} still has no invoice, so the request did not land. It is safe to submit again.`));
+      return afterTimeout(id, e, {
+        landed: () => `It landed: order #${id} now has this invoice (fingerprint ${hash.slice(0, 12)}…). Do not submit it again; the contract would refuse a second invoice anyway (InvoiceExists).`,
+        // Without a transaction to look up, the order is the evidence: an invoice can only land once.
+        unsent: (o2) => (o2.invoice
+          ? `Order #${id} has an invoice (fingerprint ${o2.invoice.invoice_hash.slice(0, 12)}…)${o2.invoice.invoice_hash === hash ? ', this one, so it landed' : ', but not this one'}. Do not submit again; the contract refuses a second invoice (InvoiceExists).`
+          : `Order #${id} has no invoice yet, so it most likely was not sent. Submitting again is harmless: an invoice can only ever land once (InvoiceExists).`),
+      });
     }
     if (!r.ok) return `The contract refused the invoice on-chain (${r.error}). ${r.explain} ${ccdscanTx(r.tx)}`;
     return `Invoice submitted on order #${id}: ${microToCcd(micro)} CCD, fingerprint ${hash.slice(0, 12)}…. Only its SHA-256 went on-chain. Next, the supplier approves it from its own account. ${ccdscanTx(r.tx)}`;
@@ -145,24 +149,48 @@ export function makeTools(chain, { payer, preclearUrl, ownerProof, receiptsDir =
     writeFileSync(path, `${canonicalize(receipt)}\n`);
     let r;
     try { r = await chain.send('execute_payment', bytes, dry.energy); } catch (e) {
-      return afterTimeout(id, e, (o2) => (o2.paid
-        ? `It went through: order #${id} is paid. Do not ask again; the contract refuses a second payment anyway (OrderClosed). Receipt saved at ${path}.`
-        : `Order #${id} is not paid, so the request did not land or was held. It is safe to ask again: the dry run and the contract stop any second payment.`));
+      return afterTimeout(id, e, {
+        landed: (out) => {
+          const d = out.decisions?.[0];
+          return `The contract decided this request: ${d ? verdictText(d) : 'no decision found in the transaction.'} This request is finished; do not ask again for it. Receipt saved at ${path}.`;
+        },
+        // No transaction to look up: an unpaid order does NOT prove the request did not land,
+        // because a Held decision leaves the order unpaid too (audit 3 Dec F-04).
+        unsent: (o2) => (o2.paid
+          ? `Order #${id} is paid. Do not ask again; the contract refuses a second payment anyway (OrderClosed). Receipt saved at ${path}.`
+          : `Order #${id} is not paid, but that does not show whether this request was decided (a Held decision leaves it unpaid too). Do not ask again yet: a person should check the agent account's recent transactions on CCDScan first. Receipt saved at ${path}.`),
+      });
     }
     if (!r.ok) return `The contract refused the request on-chain (${r.error}). ${r.explain} ${ccdscanTx(r.tx)}`;
     const d = r.decisions[0];
     return `The contract recorded its decision on order #${id}: ${d ? verdictText(d) : 'no decision found.'} A held answer is final for this request and is on the record with its reasons; the AI cannot override it. Decision: ${ccdscanTx(r.tx)} Receipt saved at ${path}.`;
   }
 
-  /** After a send with no answer: read the order back and say whether it landed, so a retry is
-   *  never a guess. The contract refuses duplicates either way; this just tells the person. */
-  async function afterTimeout(id, e, verdictOf) {
-    const head = e?.sent ? `Sent, but the node did not confirm it in time${e.tx ? ` (${ccdscanTx(e.tx)})` : ''}.` : `Could not reach the node (${e?.message ?? e}); it may not have been sent.`;
-    for (const wait of [0, 5000, 10000]) {
-      if (wait) await new Promise((r) => setTimeout(r, wait));
-      try { return `${head} I checked the order: ${verdictOf(await chain.viewOrder(id))}`; } catch { /* try again */ }
+  /** After a send with no answer. With a transaction hash, the transaction itself is the
+   *  evidence: look it up until it is final and report what the contract did. Without one,
+   *  `unsent` reads the order back, and never calls an unknown outcome safe to repeat
+   *  (audit 3 Dec F-04). */
+  async function afterTimeout(id, e, { landed, unsent }) {
+    if (e?.sent && e.tx && chain.txOutcome) {
+      const head = `Sent, but the node did not confirm it in time (${ccdscanTx(e.tx)}).`;
+      let last = null;
+      for (const wait of [0, 5000, 10000, 20000]) {
+        if (wait) await sleep(wait);
+        try { last = await chain.txOutcome(e.tx); } catch { last = null; }
+        if (last?.status === 'finalized') {
+          return last.ok
+            ? `${head} I looked the transaction up: it is final. ${landed(last)}`
+            : `${head} I looked the transaction up: it is final, and the contract refused it (${last.error}). ${last.explain}`;
+        }
+      }
+      return `${head} It is ${last?.status ? `still ${last.status}, not final yet` : 'not visible on the node yet'}. Do not send it again: check that transaction on CCDScan first; it may still be decided.`;
     }
-    return `${head} I could not read the order back either. Check order #${id} before asking again; the contract refuses duplicates in any case.`;
+    const head = e?.sent ? 'Sent, but the node did not confirm it in time, and gave no transaction to look up.' : `Could not reach the node (${e?.message ?? e}); it may not have been sent.`;
+    for (const wait of [0, 5000, 10000]) {
+      if (wait) await sleep(wait);
+      try { return `${head} I checked the order: ${unsent(await chain.viewOrder(id))}`; } catch { /* try again */ }
+    }
+    return `${head} I could not read the order back either. Do not send it again until a person has checked order #${id} and the agent account's transactions.`;
   }
 
   /** Pays Clear to Pay's x402 pre-clear service from the capped spending wallet. */

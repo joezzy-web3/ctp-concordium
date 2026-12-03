@@ -3,7 +3,7 @@
 import { detectConcordiumProvider } from '@concordium/browser-wallet-api-helpers';
 import { AccountAddress, AccountTransactionType, CcdAmount, ContractAddress, ContractName, DataBlob, Energy, ModuleReference, ReceiveName, TransactionHash } from '@concordium/web-sdk';
 import { ConcordiumGRPCWebClient } from '@concordium/web-sdk/grpc';
-import { MODULE_SCHEMA_B64 } from '../../console/src/schema.js';
+import { MODULE_SCHEMA_B64 } from './schema.js';
 import { decodeConfig, decodeOrder, decodeSupplier, decodeDecision } from './codec.js';
 
 export const TESTNET_GENESIS_PREFIX = '4221332d34e1694168c2a0c0b3fd0f27';
@@ -47,7 +47,15 @@ export async function checkEscrow(index) {
     const ref = String(info?.sourceModule?.moduleRef ?? info?.sourceModule ?? '').toLowerCase();
     const name = String(info?.name?.value ?? info?.name ?? '');
     if (!VERIFIED_MODULES.includes(ref) || !name.endsWith('ctp_escrow')) return { ok: false, reason: 'This contract is not a Clear to Pay escrow running the verified code.' };
-    return { ok: true, admin: null };
+    // The verified code trusts whichever registry it was created with, so check that too
+    // (audit 3 Dec F-07): only escrows that ask Concordium's own Agent Registry are opened.
+    const res = await Promise.race([node.invokeContract({ contract: ContractAddress.create(index, 0), method: ReceiveName.fromString('ctp_escrow.view_config'), energy: Energy.create(100000) }), limit]);
+    if (res?.tag !== 'success') return { ok: false, reason: 'Could not read this escrow’s settings from testnet. Try again.' };
+    const cfg = await decodeConfig(res.returnValue.buffer);
+    if (Number(cfg.registry.index) !== REGISTRY.index || Number(cfg.registry.subindex) !== REGISTRY.subindex) {
+      return { ok: false, reason: `This escrow checks agents against contract <${cfg.registry.index},${cfg.registry.subindex}>, not Concordium’s Agent Registry <${REGISTRY.index},${REGISTRY.subindex}>, so the app will not open it.` };
+    }
+    return { ok: true, admin: cfg.admin };
   } catch {
     return { ok: false, reason: 'Could not find a contract at that address on testnet (or could not reach testnet). Check the number and your connection.' };
   }

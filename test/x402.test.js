@@ -204,3 +204,66 @@ test('the paid answer carries the checklist behind the verdict', async () => {
   assert.match(c.invoice, /^approved/); assert.equal(c.payout.toSuppliersOwnAccount, false); assert.equal(c.payout.holdPassed, true);
   assert.equal(orderChecks({ ...base, paid: true }, null, null, now).settled, 'paid');
 });
+
+// ---------- audit 3 Dec ----------
+
+/** Asks for order `url`, then pays with a payload whose resource says `resourceUrl`. */
+async function payWithResource(handle, url, resourceUrl) {
+  const pr = decodePaymentRequiredHeader((await handle({ url })).headers['payment-required']);
+  const [req] = pr.accepts;
+  const payload = { x402Version: 2, resource: { ...pr.resource, url: resourceUrl }, accepted: req, payload: { sender: PAYER, to: req.payTo, amount: req.amount, sponsor: SPONSOR } };
+  return handle({ url, headers: { 'payment-signature': encodePaymentSignatureHeader(payload) } });
+}
+
+test('a payment made for one order is never spent on another order’s answer (F-03)', async () => {
+  const twoOrders = { ...fakeChain(), viewOrder: async (id) => ({ id, supplier: SUPPLIER }) };
+  const { handle, facilitator, chain } = service({ chain: twoOrders });
+  const order1 = decodePaymentRequiredHeader((await handle({ url: URL1 })).headers['payment-required']).resource.url;
+  const out = await payWithResource(handle, `${ORIGIN}/api/preclear?escrow=13155&order=2`, order1);
+  assert.equal(out.status, 402);
+  assert.equal(out.body.error, 'resource_mismatch');
+  assert.deepEqual(facilitator.calls, { verify: 0, settle: 0 }, 'nothing verified or settled');
+  assert.equal(chain.sims.length, 0, 'no answer given');
+  // A payload with no resource at all is refused the same way.
+  const bare = await payWithResource(handle, URL1, undefined);
+  assert.equal(bare.body.error, 'resource_mismatch');
+  // The same payment for its own order goes through.
+  assert.equal((await payWithResource(handle, URL1, order1)).status, 200);
+});
+
+test('if the contract cannot be asked, nothing is charged (F-09)', async () => {
+  const down = { ...fakeChain(), simulate: async () => { throw new Error('node down'); } };
+  const { handle, facilitator } = service({ chain: down });
+  const order1 = decodePaymentRequiredHeader((await handle({ url: URL1 })).headers['payment-required']).resource.url;
+  const out = await payWithResource(handle, URL1, order1);
+  assert.equal(out.status, 503);
+  assert.match(out.body.message, /Nothing was charged/);
+  assert.equal(facilitator.calls.settle, 0, 'the fee was not taken');
+});
+
+test('the answer is worked out before the fee is taken, and says when', async () => {
+  const order = [];
+  const facilitator = fakeFacilitator();
+  const settle = facilitator.settle;
+  facilitator.settle = async (...a) => { order.push('settle'); return settle(...a); };
+  const chain = fakeChain();
+  const sim = chain.simulate;
+  chain.simulate = async (...a) => { order.push('simulate'); return sim(...a); };
+  const { handle } = service({ facilitator, chain });
+  const order1 = decodePaymentRequiredHeader((await handle({ url: URL1 })).headers['payment-required']).resource.url;
+  const out = await payWithResource(handle, URL1, order1);
+  assert.equal(out.status, 200);
+  assert.deepEqual(order, ['simulate', 'settle']);
+  assert.match(out.body.checkedAt, /^\d{4}-\d\d-\d\dT/);
+});
+
+test('a failed settlement gives no answer, even though the answer was worked out', async () => {
+  const facilitator = fakeFacilitator();
+  facilitator.settle = async () => ({ success: false, errorReason: 'transaction_failed', transaction: '', network: TESTNET });
+  const { handle } = service({ facilitator });
+  const order1 = decodePaymentRequiredHeader((await handle({ url: URL1 })).headers['payment-required']).resource.url;
+  const out = await payWithResource(handle, URL1, order1);
+  assert.equal(out.status, 402);
+  assert.equal(out.body.verdict, undefined, 'no verdict without the fee');
+  assert.equal(decodePaymentRequiredHeader(out.headers['payment-required']).error, 'transaction_failed');
+});
