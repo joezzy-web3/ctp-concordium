@@ -64,7 +64,7 @@ Run with one buyer and its regular suppliers on a recurring order, such as weekl
 
 ## 8. An audit trail buyers can hand to a regulator
 
-The EU AI Act's [Article 12](https://artificialintelligenceact.eu/article/12/) asks high-risk AI systems to keep automatic, lifetime logs that make their working traceable. Those duties apply from 2 December 2027 under the amended [Regulation (EU) 2024/1689](https://eur-lex.europa.eu/eli/reg/2024/1689/oj). Supplier payments are not on the high-risk list, but large buyers already ask their tools for the same evidence, and Clear to Pay keeps it by design:
+The EU AI Act's [Article 12](https://artificialintelligenceact.eu/article/12/) asks high-risk AI systems to keep automatic, lifetime logs that make their working traceable. Those duties apply from 2 December 2027 under the amended [Regulation (EU) 2024/1689](https://eur-lex.europa.eu/eli/reg/2024/1689/oj). Supplier payments are not on the high-risk list, but it is the clearest public standard for what an AI audit trail should show, and Clear to Pay keeps that record by design:
 
 | Article 12 asks for | Clear to Pay keeps, live on testnet |
 |---|---|
