@@ -62,6 +62,19 @@ Run with one buyer and its regular suppliers on a recurring order, such as weekl
 - After that: Clear to Pay becomes the payment path for that supplier, with the existing process as the fallback.
 - Measure the share of payments Cleared first time, the time from delivery to payment, and how many requests were Held and why.
 
+## 8. An audit trail buyers can hand to a regulator
+
+The EU AI Act's [Article 12](https://artificialintelligenceact.eu/article/12/) asks high-risk AI systems to keep automatic, lifetime logs that make their working traceable. Those duties apply from 2 December 2027 under the amended [Regulation (EU) 2024/1689](https://eur-lex.europa.eu/eli/reg/2024/1689/oj). Supplier payments are not on the high-risk list, but large buyers already ask their tools for the same evidence, and Clear to Pay keeps it by design:
+
+| Article 12 asks for | Clear to Pay keeps, live on testnet |
+|---|---|
+| Automatic logs over the system's lifetime | Every step is a contract event on Concordium, written as it happens. Nobody can edit or delete it, the buyer and the agent included. |
+| Logs that identify situations that may present a risk | Every **Held** decision records its reason on-chain: counts that don't match, an invoice the supplier hasn't approved, a payout change still inside its hold. |
+| Monitoring by the business that runs the system | The buyer dashboard and Judge mode read the record live from the contract, and anyone can check it on CCDScan or CCDExplorer. |
+| The identity of the people who verified the results | Each count is signed by a named counter who proved with Concordium ID, in zero knowledge, that they are a real verified adult; the supplier signs its approval of the amount; the agent is named in the Concordium Agent Registry. |
+
+Next: an export of one order's full record (events, signers and the contract's reasons) as a single file a buyer can hand to an auditor, and a mapping reviewed by an EU AI Act specialist before any compliance claim is made.
+
 ## Where to check the work
 
 - Escrow `<13222,0>` on [CCDExplorer](https://ccdexplorer.io/testnet/instance/13222/0) and [CCDScan](https://testnet.ccdscan.io/?dentity=contract&dcontractAddressIndex=13222&dcontractAddressSubIndex=0)
