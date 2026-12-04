@@ -319,3 +319,12 @@ button.link{background:none;border:0;padding:0;color:var(--navy);font:inherit;fo
 @media (max-width:600px){.form-grid,.own-agent{grid-template-columns:minmax(0,1fr)}.form-grid .field{grid-column:auto}}
 .start .panel>.btn{justify-self:start;min-width:220px}
 .reg-sup{margin-top:12px;padding:14px 16px;border:1px dashed var(--line);border-radius:14px}
+/* People: who acts on this escrow, and one action per row */
+.ids .sub-h{margin-top:8px}.ids .sub-h h3{font:400 24px/1 var(--display);text-transform:uppercase;color:var(--navy);margin:0 0 8px}
+.people-list .people-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:start}
+.people-who b{display:block;color:var(--navy)}.people-who>span{display:block}.people-pending p{font-size:14px;margin:0 0 8px}.people-who small{display:block;color:var(--mute);font-size:13px;margin-top:2px;max-width:68ch}
+.people-form{grid-column:1/-1;padding:16px;border-radius:16px;background:var(--sheet);display:grid;gap:4px}.people-form[hidden]{display:none}.people-form>.btn{justify-self:start}
+.people-form .field{margin-bottom:8px}.people-form .actions{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.form-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid.two .field{grid-column:auto}
+.people-pending{margin-top:8px}.people-pending .actions{display:flex;flex-wrap:wrap;gap:8px}
+@media (max-width:600px){.people-list .people-row{grid-template-columns:minmax(0,1fr)}.form-grid.two{grid-template-columns:minmax(0,1fr)}}

@@ -1,3 +1,4 @@
+// People and ID checks (F-01). The people list itself is in people.js.
 // ID checks (F-01): counters prove with Concordium ID, in zero knowledge, that they are
 // verified adults; the escrow keeps a salted fingerprint and refuses an order whose receiver
 // and approver are one person.
@@ -7,6 +8,7 @@
 // The proof engine (WebAssembly) loads only here, from idcheck-core.js.
 import { ESCROW, currentAccount, connect, send, waitFinal, registerData, signText, requestProof, ccdscanTx } from './chain.js';
 import { CAST } from './cast.js';
+import { peoplePanel } from './people.js';
 const render = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 import { h, fill, icon, chip, short, store, notice, fmtDate } from './ui.js';
 import { SALT_MESSAGE, fromHex, pack, personTag, saltFromSignature, toHex, unpack } from '../../idcheck/src/idlogic.js';
@@ -47,8 +49,11 @@ export async function idsView() {
   const answerLink = location.hash.split('/')[3];
   const result = h('div');
   if (answerLink) setTimeout(() => checkAnswer(result, answerLink).catch((e) => say(result, 'no', e)), 0);
+  if (location.hash.split('/')[2] === 'handover') return h('div.ids', await peoplePanel());
   return h('div.ids',
-    h('header.dash-h', h('div', h('h2', 'ID checks'), h('p', 'Each counter proves with Concordium ID, in zero knowledge, that they are a real verified adult. The escrow keeps only a private fingerprint, and refuses an order that names the same person twice.'))),
+    h('header.dash-h', h('div', h('h2', 'People'), h('p', 'Who acts on this escrow, and proof that each counter is a real person.'))),
+    await peoplePanel(),
+    h('header.dash-h.sub-h', h('div', h('h3', 'ID checks'), h('p', 'Each counter proves with Concordium ID, in zero knowledge, that they are a real verified adult. The escrow keeps only a private fingerprint, and refuses an order that names the same person twice.'))),
     result,
     h('div.dash-cols', askPanel(), h('div.dash-side', pendingPanel(result), verifiedPanel())),
     howPanel());
@@ -143,7 +148,7 @@ function verifiedPanel() {
         h('button.btn.line.small', { type: 'button', onclick: () => {
           const s = store.get(SALT, null);
           if (!s) return notice('wait', 'The salt is made the first time you record a counter.');
-          const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ escrow: `<${ESCROW.index},0>`, salt: s, note: 'Private. Load it on the ID checks page to keep fingerprints the same.' }, null, 2)], { type: 'application/json' })), download: `ctp-salt-backup-${ESCROW.index}.json` });
+          const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ escrow: `<${ESCROW.index},0>`, salt: s, note: 'Private. Load it on the People page to keep fingerprints the same.' }, null, 2)], { type: 'application/json' })), download: `ctp-salt-backup-${ESCROW.index}.json` });
           a.click();
         } }, icon('download', 16), 'Download'),
         h('label.btn.line.small', 'Load a backup', h('input', { type: 'file', accept: 'application/json', hidden: true, onchange: async (e) => {
@@ -251,7 +256,7 @@ export async function proveView() {
       fill(out, h('div.result.ok',
         h('p', h('b', 'Done. '), 'Your proof is ready. Send this link back to the buyer.'),
         handoff(url, 'ID check answer', 'Open as the buyer (same browser)'),
-        h('p.fine', 'Same browser as the buyer? You can skip the link: their ID checks page already shows “Answer received”.')));
+        h('p.fine', 'Same browser as the buyer? You can skip the link: their People page already shows “Answer received”.')));
     } catch (err) { fill(out, h('p.err', err.message ?? String(err))); e.currentTarget.disabled = false; }
   } }, 'Prove with Concordium ID');
   return h('div.space', h('section.panel.prove',

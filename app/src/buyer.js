@@ -1,7 +1,7 @@
 // Buyer space: Readiness, New order (wizard with review and one signature), Orders.
 import { AGENT, ESCROW, isDemo, currentAccount, listOrders, viewConfig, viewSupplier } from './chain.js';
 import { ccdToMicro, microToCcd, orderStage, invoiceApproved, gateSealed, deliveryConfirmed } from './codec.js';
-import { dateBlock, refereeBlock, backstopControl, recountButton, askPaymentButton, refundControl, buyerCanReject, countsLine, dayEnd, defaultDue, iso, fmtDay } from './ordertools.js';
+import { dateBlock, refereeBlock, backstopControl, recountButton, askPaymentButton, refundControl, buyerCanReject, countsLine, dayEnd, defaultDue, iso, fmtDay, toDay } from './ordertools.js';
 import { receiptPanel } from './payreceipt.js';
 import { CAST } from './cast.js';
 import { act } from './act.js';
@@ -16,15 +16,16 @@ const ADDR_RE = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 const CONTRACT_URL = `https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=${ESCROW.index}&dcontractAddressSubIndex=${ESCROW.subindex}`;
 function sidebar(sub) {
   const me = currentAccount();
-  const item = (key, label, ico) => h('a', { href: `#/buyer${key ? `/${key}` : ''}`, class: sub === key ? 'on' : null, 'aria-current': sub === key ? 'page' : null }, icon(ico, 18), label);
+  const on = sub === 'handover' ? 'ids' : sub;
+  const item = (key, label, ico) => h('a', { href: `#/buyer${key ? `/${key}` : ''}`, class: on === key ? 'on' : null, 'aria-current': on === key ? 'page' : null }, icon(ico, 18), label);
   return h('aside.side',
     h('div.who', h('span.avatar', 'B'), h('div', h('b', 'Buyer'), h('span.mono', me ? short(me) : 'Not connected'))),
-    h('nav', { 'aria-label': 'Buyer sections' }, item('', 'Dashboard', 'grid'), item('new', 'New order', 'plus'), item('orders', 'Orders', 'list'), item('ids', 'ID checks', 'user')),
+    h('nav', { 'aria-label': 'Buyer sections' }, item('', 'Dashboard', 'grid'), item('new', 'New order', 'plus'), item('orders', 'Orders', 'list'), item('ids', 'People', 'user')),
     h('div.side-foot', h('a', { href: CONTRACT_URL, target: '_blank', rel: 'noopener' }, `Escrow <${ESCROW.index},${ESCROW.subindex}>`, icon('external', 14)), h('a.side-switch', { href: '#/start' }, isDemo ? 'Start your own escrow' : 'Switch escrow')));
 }
 
 export async function buyerView(sub = '') {
-  const body = sub === 'new' ? wizard() : sub === 'orders' ? await ordersView() : sub === 'ids' ? await idsView() : await dashboard();
+  const body = sub === 'new' ? wizard() : sub === 'orders' ? await ordersView() : sub === 'ids' || sub === 'handover' ? await idsView() : await dashboard();
   return h('div.space.with-side', sidebar(sub), h('div.space-main', body));
 }
 
@@ -248,7 +249,7 @@ function wizard() {
       h('button.btn.line.small', { type: 'button', onclick: () => { d.lines.push({ item: '', qty: '', price: '' }); save(d); paint(); } }, icon('plus', 16), 'Add a line'),
       tot,
       field('Deliver to', input('place', { placeholder: 'Apapa warehouse, Lagos' })),
-      field('Latest date for delivery and invoice', input('due', { type: 'date' }), 'The supplier can deliver and be paid any day before this. By the end of this day the delivery must be counted and the supplier’s invoice approved. The supplier agrees to it when accepting the order. If the order is not ready by then, you can take the money back.'),
+      field('Latest date for delivery and invoice', input('due', { type: 'date', min: toDay(Date.now()) }), 'The supplier can deliver and be paid any day before this. By the end of this day the delivery must be counted and the supplier’s invoice approved. The supplier agrees to it when accepting the order. If the order is not ready by then, you can take the money back.'),
       field('Notes for the supplier (optional)', input('notes')));
     void t;
   }
@@ -269,6 +270,7 @@ function wizard() {
     const params = () => ({ order_id: d.orderId, supplier: d.supplier.trim(), expected_qty: Number(t.units), receiver: d.receiver.trim(), approver: d.approver.trim() ? { Some: [d.approver.trim()] } : { None: [] }, invoice_by: iso(dayEnd(d.due)), agent: CAST.agent, referee: d.referee.trim() });
     const sign = h('button.btn.gold.wide', { type: 'button', onclick: async () => {
       if (!d.orderId) return notice('no', 'Could not work out the next order number. Reload and try again.');
+      if (!(dayEnd(d.due) > Date.now())) return notice('no', 'The latest date has passed. Edit the order lines and pick a date in the future.');
       if (currentAccount() !== CAST.buyer) notice('wait', 'This must be signed by the buyer account; the contract refuses anyone else.');
       sign.disabled = true;
       const r = await act('create_order', params(), { micro: t.micro, pending: `Order #${d.orderId} sent. `, done: `Order #${d.orderId} created. ${microToCcd(t.micro)} CCD is locked in escrow.` });

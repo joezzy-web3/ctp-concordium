@@ -214,13 +214,10 @@ export async function send(entrypoint, params, microCcd = 0n) {
   await connect();
   if (!account) throw new Error('Connect your wallet first.');
   try {
-    return await provider.sendTransaction(
-      account,
-      AccountTransactionType.Update,
-      { amount: CcdAmount.fromMicroCcd(microCcd), address: CONTRACT, receiveName: ReceiveName.fromString(`ctp_escrow.${entrypoint}`), maxContractExecutionEnergy: Energy.create(30000) },
-      params,
-      { type: 'module', value: MODULE_SCHEMA_B64 },
-    );
+    const payload = { amount: CcdAmount.fromMicroCcd(microCcd), address: CONTRACT, receiveName: ReceiveName.fromString(`ctp_escrow.${entrypoint}`), maxContractExecutionEnergy: Energy.create(30000) };
+    // An entrypoint without a parameter (accept_admin) is sent with none.
+    if (params === undefined) return await provider.sendTransaction(account, AccountTransactionType.Update, payload);
+    return await provider.sendTransaction(account, AccountTransactionType.Update, payload, params, { type: 'module', value: MODULE_SCHEMA_B64 });
   } catch (e) {
     throw await withSwitchHint(e);
   }

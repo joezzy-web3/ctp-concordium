@@ -116,7 +116,7 @@ function card(o, me) {
       unloadNote,
       h('p.sealed', icon('lock', 18), `Sealed. Waiting for ${waitingFor} to seal.`),
       backupBlock(saved),
-      o.reveals.length === 0 ? h('details.backup', h('summary', 'Lost the key? Seal again'), h('p.fine', 'Until anyone unseals, you can replace your seal with a new count and key.'), sealButton('Seal again')) : null);
+      o.reveals.length === 0 ? h('details.backup', h('summary', 'Wrong number or lost key? Seal again'), h('p.fine', 'Until anyone unseals, you can replace your count: count again, then seal the right number. The new seal replaces the old one.'), sealButton('Seal again')) : null);
   } else if (!myReveal) {
     const codeIn = h('input.mono', { placeholder: 'Backup code, if you sealed on another device', 'aria-label': 'Backup code' });
     const btn = h('button.btn.gold', { type: 'button', onclick: async () => {
@@ -132,7 +132,7 @@ function card(o, me) {
       unloadNote,
       h('p', 'The gate counts are sealed. Unseal yours now; the contract checks it against your seal.'),
       saved ? h('div.count-row', btn) : h('div.count-row', codeIn, btn),
-      o.reveals.length === 0 ? h('details.backup', h('summary', 'Lost the key? Seal again'), h('p.fine', 'Until anyone unseals, you can replace your seal with a new count and key.'), sealButton('Seal again')) : null);
+      o.reveals.length === 0 ? h('details.backup', h('summary', 'Wrong number or lost key? Seal again'), h('p.fine', 'Until anyone unseals, you can replace your count: count again, then seal the right number. The new seal replaces the old one.'), sealButton('Seal again')) : null);
   } else {
     const line = ['Receiver', 'SupplierRep', 'Approver'].map((r) => countOf(o, r)).filter(Boolean).map((x) => `${ROLE_TEXT[x.role].replace(/ \(.*\)/, '')} ${x.qty}`).join(', ');
     fill(body,
