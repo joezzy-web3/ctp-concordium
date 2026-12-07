@@ -100,6 +100,13 @@ function pickView() {
   );
 }
 
+/** On the demo only: these are test accounts, start your own. Not shown on a buyer's own escrow. */
+function demoStrip(role) {
+  const el = $('#demo-strip');
+  el.hidden = !isDemo || role === 'start';
+  if (!el.hidden && !el.firstChild) fill(el, h('b', 'Demo escrow'), ' These are test accounts. ', h('a', { href: '#/start' }, 'Start your own escrow'), icon('arrow', 14));
+}
+
 let lastIndex = 0;
 async function render() {
   const [role = '', sub = ''] = location.hash.replace(/^#\/?/, '').split('/');
@@ -110,6 +117,7 @@ async function render() {
   const chk = await escrowOk;
   const swap = async () => {
     tabs(role);
+    demoStrip(role);
     band(role);
     const node = chk.ok || role === 'start' ? await view(sub) : h('section.panel.empty', h('h2', `Escrow <${ESCROW.index},0> can’t be opened`), h('p', chk.reason), h('button.btn.dark', { type: 'button', onclick: () => openEscrow(DEMO_ESCROW) }, 'Back to the demo escrow'), ' ', h('a.btn', { href: '#/start' }, 'Open another'));
     fill($('#view'), node);

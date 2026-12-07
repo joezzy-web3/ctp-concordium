@@ -328,3 +328,7 @@ button.link{background:none;border:0;padding:0;color:var(--navy);font:inherit;fo
 .form-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid.two .field{grid-column:auto}
 .people-pending{margin-top:8px}.people-pending .actions{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:600px){.people-list .people-row{grid-template-columns:minmax(0,1fr)}.form-grid.two{grid-template-columns:minmax(0,1fr)}}
+/* Demo only: a slim line saying these are test accounts */
+.demo-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 0;padding:8px 16px;border-radius:14px;background:color-mix(in srgb,var(--gold) 22%,var(--card));color:var(--navy);font-size:14px}
+.demo-strip[hidden]{display:none}.demo-strip b{font-weight:700}
+.demo-strip a{color:var(--navy);font-weight:600;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:4px}
