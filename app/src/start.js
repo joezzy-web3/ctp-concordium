@@ -15,7 +15,7 @@ const input = (props) => h('input', { autocomplete: 'off', spellcheck: 'false', 
 export async function startView() {
   return h('div.space.start',
     h('section.panel',
-      h('header.panel-h', h('h2', 'Start your own escrow')),
+      h('header.panel-h', h('h2', 'Escrows')),
       h('p.lead', 'Any company can run Clear to Pay on its own escrow: the same verified code as the demo, with its own money, orders and people. Nobody else can touch it.'),
       h('ol.start-steps',
         h('li', h('b', 'Create your escrow'), h('span', 'One wallet approval. Your account becomes its buyer admin.')),
@@ -31,7 +31,7 @@ export async function startView() {
  *  registry (re-review 3 Dec CTP-03). Anything else gets the create panel and a refusal. */
 async function peopleOrRefuse() {
   const chk = await checkEscrow(ESCROW.index);
-  if (chk.ok) return peoplePanel();
+  if (chk.ok) return [await peoplePanel(), createPanel(true)];
   return h('div',
     h('section.panel', h('p.err', icon('alert', 16), `Escrow <${ESCROW.index},${ESCROW.subindex}> is not one the app will set up: `, chk.reason ?? 'it is not running the verified Clear to Pay code.', ' Create a new escrow below, or open another.')),
     createPanel());
@@ -43,7 +43,7 @@ function current() {
 }
 
 // ---------- 1. create ----------
-function createPanel() {
+function createPanel(another = false) {
   const hold = h('select', { 'aria-label': 'Wait before paying a new or changed payout account' },
     h('option', { value: 'prod', selected: true }, '72 hours (recommended for a real company)'),
     h('option', { value: 'test' }, '1 minute (test only: no real protection)'));
@@ -72,7 +72,7 @@ function createPanel() {
     fill(out, h('p.err', icon('alert', 16), ' ', r.reason, r.tx ? [' ', h('a', { href: ccdscanTx(r.tx), target: '_blank', rel: 'noopener' }, 'See it on CCDScan', icon('external', 14))] : null));
   } }, 'Create my escrow');
   return h('section.panel',
-    h('h3', '1. Create your escrow'),
+    h('h3', another ? 'Create another escrow' : '1. Create your escrow'),
     h('p', 'Made from the module ', h('span.mono', `${ESCROW_MODULE.slice(0, 8)}…`), ', the build CCDExplorer shows as Verified. The account you approve with becomes the buyer admin.'),
     field('Name it (optional)', nameIn, 'Only you see it, in this browser.'),
     field('Wait before paying a new or changed payout account', hold),

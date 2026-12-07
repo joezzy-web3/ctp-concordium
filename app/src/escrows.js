@@ -10,7 +10,7 @@ const ADDR = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 const CAST_FIELDS = ['buyer', 'receiver', 'approver', 'supplier', 'agent', 'referee'];
 const castKey = (i) => `ctp:cast:${i}`;
 
-const list = () => store.get(KEY, []).filter((e) => Number.isSafeInteger(e?.index) && e.index !== DEMO_ESCROW);
+export const list = () => store.get(KEY, []).filter((e) => Number.isSafeInteger(e?.index) && e.index !== DEMO_ESCROW);
 const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
 /** Add an escrow to the list (keeps an existing name). */
@@ -22,6 +22,8 @@ export function remember(index, name) {
   else all.push({ index, name: cleanName(name), seen: Date.now() });
   store.set(KEY, all);
 }
+/** The name this browser gave an escrow, or a plain fallback. */
+export const nameOf = (index) => (index === DEMO_ESCROW ? 'Demo' : list().find((e) => e.index === index)?.name || `Escrow ${index}`);
 function rename(index, name) { store.set(KEY, list().map((e) => (e.index === index ? { ...e, name: cleanName(name) } : e))); }
 function forget(index) { store.set(KEY, list().filter((e) => e.index !== index)); }
 

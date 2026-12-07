@@ -1,6 +1,6 @@
 // App shell: role tabs, role band with a short guide, wallet button, hash routes,
 // and smooth section changes with the browser's view transitions.
-import { remember } from './escrows.js';
+import { remember, list as escrowList, nameOf as escrowName } from './escrows.js';
 import { DEMO_ESCROW, ESCROW, isDemo, checkEscrow, openEscrow, connect, connectedAccounts, currentAccount, logout, onAccount, restore, useAccount } from './chain.js';
 import { startView } from './start.js';
 import { CAST, roleOf } from './cast.js';
@@ -36,7 +36,7 @@ const ROLES = {
   ] },
   referee: { name: 'Referee', line: 'Settle a disputed delivery: the supplier’s rep counted, but the counts do not confirm it.', guide: [] },
   judge: { name: 'Judge mode', line: 'Try the attacks that empty company accounts today, against the real contract.', guide: [] },
-  start: { name: 'Your own escrow', line: 'Create an escrow for your company from the verified code, list your people, and order.', guide: [] },
+  start: { name: 'Escrows', line: 'Create, open and name your escrows. Each has its own money, orders and people.', guide: [] },
 };
 
 const routes = {
@@ -99,7 +99,7 @@ function pickView() {
     tile('agent', 'Agent', 'Submit invoices, ask for payment.'),
     tile('referee', 'Referee', 'Settle a disputed delivery.'),
     tile('judge', 'Judge mode', 'Try to fool it on the real contract.'),
-    tile('start', 'Your own escrow', isDemo ? 'Start one for your company in three steps.' : `You are on escrow <${ESCROW.index},0>. Switch or set it up.`),
+    tile('start', 'Escrows', isDemo ? 'Start one for your company in three steps.' : `You are on escrow <${ESCROW.index},0>. Switch or set it up.`),
   );
 }
 
@@ -175,7 +175,6 @@ async function openMenu() {
         h('li', `On ${location.host}, tap Edit.`),
         h('li', 'Tick every account you want here, then close.')),
       h('p', 'They appear in this menu straight away.')),
-    h('a.acct-item', { role: 'menuitem', href: '#/start', onclick: () => closeMenu() }, h('b', isDemo ? 'Start your own escrow' : 'Switch escrow'), h('span.mono', `<${ESCROW.index},0>${isDemo ? ' demo' : ''}`)),
     h('button.acct-item.out', { type: 'button', role: 'menuitem', onclick: () => {
       closeMenu();
       logout();
@@ -212,6 +211,37 @@ onAccount((a) => {
   }
   if (a !== shownFor) { shownFor = a; render(); }
 });
+// ---------- escrow switcher: which escrow you are on, and every escrow you named ----------
+let escMenu = null;
+const escBtn = $('#escrow-sw');
+fill(escBtn, h('span.esc-sw-name', escrowName(ESCROW.index)), h('span.esc-sw-num.mono', `<${ESCROW.index}>`), icon('chevron', 14));
+escBtn.setAttribute('aria-label', `Escrow: ${escrowName(ESCROW.index)}, <${ESCROW.index},0>. Switch escrow`);
+function closeEsc() {
+  if (!escMenu) return;
+  escMenu.remove(); escMenu = null;
+  escBtn.setAttribute('aria-expanded', 'false');
+  document.removeEventListener('pointerdown', escOutside, true);
+  document.removeEventListener('keydown', escKey, true);
+}
+function escOutside(e) { if (escMenu && !escMenu.contains(e.target) && !escBtn.contains(e.target)) closeEsc(); }
+function escKey(e) { if (e.key === 'Escape') { closeEsc(); escBtn.focus(); } }
+escBtn.addEventListener('click', () => {
+  if (escMenu) return closeEsc();
+  const item = (index, note) => h('button.acct-item.esc-item', { type: 'button', role: 'menuitemradio', 'aria-checked': String(index === ESCROW.index), onclick: () => { closeEsc(); if (index !== ESCROW.index) openEscrow(index); } },
+    h('b', escrowName(index)), h('span.mono', note ?? `<${index},0>`), index === ESCROW.index ? icon('check', 16) : null);
+  const mine = escrowList().sort((a, b) => (b.seen ?? 0) - (a.seen ?? 0)).slice(0, 8);
+  escMenu = h('div.acct-menu.esc-menu', { role: 'menu', 'aria-label': 'Escrows' },
+    h('p.acct-h', 'Escrows'),
+    mine.map((e) => item(e.index)),
+    item(DEMO_ESCROW, 'Test accounts'),
+    h('a.acct-item.esc-new', { role: 'menuitem', href: '#/start', onclick: () => closeEsc() }, h('b', 'Start, open or rename'), icon('arrow', 16)));
+  escBtn.parentElement.append(escMenu);
+  escBtn.setAttribute('aria-expanded', 'true');
+  document.addEventListener('pointerdown', escOutside, true);
+  document.addEventListener('keydown', escKey, true);
+  escMenu.querySelector('.acct-item')?.focus();
+});
+
 addEventListener('hashchange', render);
 render();
 restore();

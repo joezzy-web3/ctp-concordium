@@ -341,3 +341,19 @@ button.link{background:none;border:0;padding:0;color:var(--navy);font:inherit;fo
 .esc-who{color:var(--mute);font-size:13px}.esc-acts{display:flex;align-items:center;gap:14px}
 .esc-main input{max-width:260px}.esc-load{margin-top:8px}
 .escrows .panel-h h3{margin:0}
+/* Escrow switcher: which escrow you are on, beside the logo */
+.esc-sw-wrap{position:relative}
+.esc-sw{display:inline-flex;align-items:center;gap:6px;max-width:220px;min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--sheet);color:var(--navy);font:600 14px var(--text);cursor:pointer}
+.esc-sw:hover,.esc-sw[aria-expanded="true"]{border-color:var(--navy)}
+.esc-sw-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.esc-sw-num{color:var(--mute);font-size:12px;font-weight:400}
+.esc-menu{left:0;right:auto;top:calc(100% + 8px)}
+.esc-menu .acct-h{margin:6px 12px}
+.esc-item[aria-checked="true"]{color:var(--navy)}
+.esc-new{grid-template-columns:1fr auto;border-top:1px solid var(--line);border-radius:0 0 10px 10px;margin-top:4px;text-decoration:none}
+/* room for the switcher: tighter top bar, one line */
+.top{gap:14px}.brand{white-space:nowrap}#tabs a{padding:8px 12px}
+.esc-sw{max-width:170px}.esc-sw-num{display:none}
+#wallet{white-space:nowrap}
+@media (max-width:600px){.esc-sw-wrap{position:static}.esc-menu{left:12px;right:12px;width:auto}.esc-sw-name{display:inline;max-width:110px}}
+@media (max-width:1100px){.top{flex-wrap:wrap;row-gap:8px}#tabs{order:3;width:100%;margin:0}#wallet{margin-left:auto}}
