@@ -16,7 +16,7 @@ export function navSide({ initial, title, role, items, cur, note }) {
     h('div.who', h('span.avatar', initial), h('div', h('b', title), h('span.mono', me ? short(me) : 'Not connected'))),
     h('nav', { 'aria-label': `${title} sections` }, items.map(item)),
     note ? h('p.side-note', note) : null,
-    h('div.side-foot', h('a', { href: CONTRACT_URL, target: '_blank', rel: 'noopener' }, `Escrow <${ESCROW.index},${ESCROW.subindex}>`, icon('external', 14)), h('a.side-switch', { href: '#/start' }, isDemo ? 'Start your own escrow' : 'Switch escrow')));
+    h('div.side-foot', h('a', { href: CONTRACT_URL, target: '_blank', rel: 'noopener' }, `Escrow <${ESCROW.index},${ESCROW.subindex}>`, icon('external', 14)), h('a.side-switch', { href: '#/start' }, 'Escrows: switch or start one')));
 }
 
 export const tile = (cls, label, value, foot) => h(`div.tile.${cls}`, h('span', label), h('b.num', value), h('small', foot));
