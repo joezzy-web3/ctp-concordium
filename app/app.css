@@ -332,3 +332,12 @@ button.link{background:none;border:0;padding:0;color:var(--navy);font:inherit;fo
 .demo-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 0;padding:8px 16px;border-radius:14px;background:color-mix(in srgb,var(--gold) 22%,var(--card));color:var(--navy);font-size:14px}
 .demo-strip[hidden]{display:none}.demo-strip b{font-weight:700}
 .demo-strip a{color:var(--navy);font-weight:600;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:4px}
+/* Your escrows: names kept in this browser */
+.escrows .panel-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.esc-list{list-style:none;margin:0 0 8px;padding:0}
+.esc-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.esc-row:first-child{border-top:0}.esc-row.demo .esc-name{color:var(--mute)}
+.esc-main{display:grid;gap:2px;min-width:0}.esc-name{color:var(--navy)}.esc-names .mono{color:var(--mute);font-size:13px}
+.esc-who{color:var(--mute);font-size:13px}.esc-acts{display:flex;align-items:center;gap:14px}
+.esc-main input{max-width:260px}.esc-load{margin-top:8px}
+.escrows .panel-h h3{margin:0}

@@ -1,9 +1,10 @@
 // Start your own escrow: any company creates its own escrow from the verified module,
 // lists its own people, and orders through it. Each escrow is its own contract: its own
 // money, orders, people and buyer admin. Nobody else can touch it.
-import { AGENT, DEMO_ESCROW, ESCROW, isDemo, connect, currentAccount, createEscrow, checkEscrow, openEscrow, viewConfig, viewSupplier, ccdscanTx } from './chain.js';
+import { AGENT, DEMO_ESCROW, ESCROW_MODULE, ESCROW, isDemo, connect, currentAccount, createEscrow, checkEscrow, openEscrow, viewConfig, viewSupplier, ccdscanTx } from './chain.js';
 import { CAST, saveCast } from './cast.js';
 import { act } from './act.js';
+import { escrowsPanel, loadLink, remember } from './escrows.js';
 import { h, fill, icon, chip, short, notice } from './ui.js';
 
 const ADDR_RE = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
@@ -21,6 +22,7 @@ export async function startView() {
         h('li', h('b', 'List your people'), h('span', 'Your receiver, an optional approver, your supplier, and the AI agent.')),
         h('li', h('b', 'Order'), h('span', 'Create orders as usual. The contract decides every payment.'))),
       current()),
+    escrowsPanel(),
     isDemo ? createPanel() : await peopleOrRefuse(),
     openPanel());
 }
@@ -50,6 +52,7 @@ function createPanel() {
     ? [chip('hold', 'Test only'), ' Use this just to try the whole flow in one sitting. A 1-minute wait does not stop payout-account scams.']
     : 'Stops “we changed our bank details, pay today” scams: a new or changed account waits 72 hours, time for the real supplier or you to notice.');
   hold.addEventListener('change', sayHold); sayHold();
+  const nameIn = input({ placeholder: 'Rice supplies', maxLength: 60, 'aria-label': 'Name this escrow (optional)' });
   const out = h('div.live');
   const btn = h('button.btn.gold', { type: 'button', onclick: async () => {
     btn.disabled = true;
@@ -60,6 +63,7 @@ function createPanel() {
     const r = await createEscrow(HOLDS[hold.value]);
     if (r.ok) {
       saveCast(r.index, { buyer: me });
+      remember(r.index, nameIn.value);
       notice('ok', h('b', `Escrow <${r.index},0> created. `), 'Now list your people.');
       openEscrow(r.index, '#/start');
       return;
@@ -69,7 +73,8 @@ function createPanel() {
   } }, 'Create my escrow');
   return h('section.panel',
     h('h3', '1. Create your escrow'),
-    h('p', 'Made from the module ', h('span.mono', '196930b8…'), ', the build CCDExplorer shows as Verified. The account you approve with becomes the buyer admin.'),
+    h('p', 'Made from the module ', h('span.mono', `${ESCROW_MODULE.slice(0, 8)}…`), ', the build CCDExplorer shows as Verified. The account you approve with becomes the buyer admin.'),
+    field('Name it (optional)', nameIn, 'Only you see it, in this browser.'),
     field('Wait before paying a new or changed payout account', hold),
     holdNote,
     h('p.hint', 'Set once, for this escrow’s whole life. Nobody can shorten it later: not you, not anyone who takes over your wallet.'),
@@ -143,7 +148,7 @@ async function peoplePanel() {
 
 // ---------- open another escrow ----------
 function openPanel() {
-  const idx = input({ placeholder: 'Contract index, e.g. 13160', inputMode: 'numeric', 'aria-label': 'Escrow contract index' });
+  const idx = input({ placeholder: 'Contract index, e.g. 13222', inputMode: 'numeric', 'aria-label': 'Escrow contract index' });
   const out = h('div.live');
   const go = h('button.btn.dark.small', { type: 'button', onclick: async () => {
     const n = idx.value.trim().replace(/^<|,0>$/g, '');
@@ -159,5 +164,6 @@ function openPanel() {
     h('h3', 'Open an escrow you already have'),
     h('p', 'The app opens only escrows running the verified Clear to Pay code.'),
     h('div.count-row', idx, go), out,
+    h('p.esc-load', loadLink()),
     !isDemo ? h('p', h('button.link', { type: 'button', onclick: () => openEscrow(DEMO_ESCROW) }, 'Back to the demo escrow')) : null);
 }

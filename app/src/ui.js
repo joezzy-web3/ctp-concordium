@@ -45,6 +45,7 @@ const ICONS = {
   lock: 'M6 9V6a4 4 0 0 1 8 0v3M4 9h12v9H4z',
   edit: 'M13 3l4 4-9 9H4v-4z',
   download: 'M10 3v10M6 9l4 4 4-4M4 17h12',
+  upload: 'M10 13V3M6 7l4-4 4 4M4 17h12',
   external: 'M11 3h6v6M17 3l-8 8M15 12v5H3V5h5',
   user: 'M10 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 18c1-4 4-6 7-6s6 2 7 6',
   plus: 'M10 4v12M4 10h12',

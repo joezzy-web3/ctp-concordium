@@ -1,5 +1,6 @@
 // App shell: role tabs, role band with a short guide, wallet button, hash routes,
 // and smooth section changes with the browser's view transitions.
+import { remember } from './escrows.js';
 import { DEMO_ESCROW, ESCROW, isDemo, checkEscrow, openEscrow, connect, connectedAccounts, currentAccount, logout, onAccount, restore, useAccount } from './chain.js';
 import { startView } from './start.js';
 import { CAST, roleOf } from './cast.js';
@@ -57,6 +58,8 @@ function demoOnly() {
 
 /** A non-demo escrow must run the verified Clear to Pay code, or the app will not open it. */
 let escrowOk = isDemo ? Promise.resolve({ ok: true }) : checkEscrow(ESCROW.index);
+// An escrow that opens goes on this browser's "Your escrows" list.
+escrowOk.then((c) => { if (c.ok && !isDemo) remember(ESCROW.index); });
 
 // ---------- shell ----------
 function band(role) {
