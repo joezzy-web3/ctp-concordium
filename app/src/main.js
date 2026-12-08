@@ -137,7 +137,7 @@ async function render() {
 
 function walletButton(acct) {
   const b = $('#wallet');
-  fill(b, acct ? h('span.dot-ok', icon('check', 14)) : null, acct ? `${CAST.nameOf(acct)} ${short(acct)}` : 'Connect wallet');
+  fill(b, acct ? h('span.dot-ok', icon('check', 14)) : null, acct ? h('span.wallet-label', h('span.wallet-who', `${CAST.nameOf(acct)} `), short(acct)) : 'Connect wallet');
   b.classList.toggle('connected', Boolean(acct));
 }
 
